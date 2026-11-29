@@ -1,0 +1,17 @@
+stages: [verify]
+verify:
+  stage: verify
+  image: node:26-bookworm
+  services:
+    - name: postgres:18-bookworm
+      alias: postgres
+  variables:
+    POSTGRES_DB: appfactory
+    POSTGRES_USER: appfactory
+    POSTGRES_PASSWORD: ci-test-password
+    DATABASE_URL: postgresql://appfactory:ci-test-password@postgres:5432/appfactory
+  script:
+    - sh scripts/ensure-lockfile.sh
+    - sh scripts/preflight.sh
+    - npm run migrate
+    - node tests/api-integration.mjs

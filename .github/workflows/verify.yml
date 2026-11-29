@@ -1,0 +1,31 @@
+name: Verify platform (optional)
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Resolve initial lockfile if missing
+        run: sh scripts/ensure-lockfile.sh
+      - name: Full build and unit tests
+        run: sh scripts/preflight.sh
+      - name: Disposable Compose integration test
+        env:
+          CONFIRM_DISPOSABLE_DOCKER: 'YES'
+          REQUIRE_LOCKFILE: '1'
+        run: sh scripts/compose-smoke.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-package-lock
+          path: package-lock.json
+          if-no-files-found: error

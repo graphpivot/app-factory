@@ -1,0 +1,327 @@
+
+> ai-app-factory@0.4.1 test
+> node --test tests/*.test.ts
+
+TAP version 13
+# (node:7651) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Validierung: Name, Modus und Importpflicht
+ok 1 - Validierung: Name, Modus und Importpflicht
+  ---
+  duration_ms: 51.186272
+  type: 'test'
+  ...
+# Subtest: Session: Signatur, Manipulation, Ablauf
+ok 2 - Session: Signatur, Manipulation, Ablauf
+  ---
+  duration_ms: 1.531585
+  type: 'test'
+  ...
+# Subtest: Admin-Anmeldung prüft Passwort und Benutzer
+ok 3 - Admin-Anmeldung prüft Passwort und Benutzer
+  ---
+  duration_ms: 232.645891
+  type: 'test'
+  ...
+# Subtest: Anmeldeversuche werden begrenzt
+ok 4 - Anmeldeversuche werden begrenzt
+  ---
+  duration_ms: 0.558916
+  type: 'test'
+  ...
+# Subtest: Workspace blockiert Traversal
+ok 5 - Workspace blockiert Traversal
+  ---
+  duration_ms: 0.51431
+  type: 'test'
+  ...
+# Subtest: Projekt anlegen, Git-Commit und Wissen aktualisieren
+ok 6 - Projekt anlegen, Git-Commit und Wissen aktualisieren
+  ---
+  duration_ms: 111.627719
+  type: 'test'
+  ...
+# Subtest: Import bewahrt exakte Bytes; Download prüft Hash und Eigentümer
+ok 7 - Import bewahrt exakte Bytes; Download prüft Hash und Eigentümer
+  ---
+  duration_ms: 86.482491
+  type: 'test'
+  ...
+# Subtest: Unbekannte Projekt-ID liefert Fehler
+ok 8 - Unbekannte Projekt-ID liefert Fehler
+  ---
+  duration_ms: 0.400382
+  type: 'test'
+  ...
+# (node:7652) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Validierung verhindert fehlende Assertions und ungetestete Anforderungen
+ok 9 - Validierung verhindert fehlende Assertions und ungetestete Anforderungen
+  ---
+  duration_ms: 2.906157
+  type: 'test'
+  ...
+# Subtest: Reproduzierbare Fixtures und Datenbereiche
+ok 10 - Reproduzierbare Fixtures und Datenbereiche
+  ---
+  duration_ms: 1.102321
+  type: 'test'
+  ...
+# Subtest: Build deterministisch, Platzhalter und Modulgrenzen validiert
+ok 11 - Build deterministisch, Platzhalter und Modulgrenzen validiert
+  ---
+  duration_ms: 0.702589
+  type: 'test'
+  ...
+# Subtest: Quality Gate verlangt beide Browser, alle Testfälle und exakten Hash
+ok 12 - Quality Gate verlangt beide Browser, alle Testfälle und exakten Hash
+  ---
+  duration_ms: 0.407172
+  type: 'test'
+  ...
+# Subtest: Modulplan weist Zyklen bzw. falsche Reihenfolge zurück
+ok 13 - Modulplan weist Zyklen bzw. falsche Reihenfolge zurück
+  ---
+  duration_ms: 0.610473
+  type: 'test'
+  ...
+# Subtest: Entwicklung mit Testdoubles: Konzeptfreigabe, Korrektur, echte Dateien/Git-Tag, unveränderlicher Testplan
+ok 14 - Entwicklung mit Testdoubles: Konzeptfreigabe, Korrektur, echte Dateien/Git-Tag, unveränderlicher Testplan
+  ---
+  duration_ms: 410.96046
+  type: 'test'
+  ...
+# Subtest: Nicht bestandener Durchlauf kann nicht freigegeben werden
+ok 15 - Nicht bestandener Durchlauf kann nicht freigegeben werden
+  ---
+  duration_ms: 189.13461
+  type: 'test'
+  ...
+# Subtest: Reiner Testlauf erhält Original und Projekt-Commit unverändert
+ok 16 - Reiner Testlauf erhält Original und Projekt-Commit unverändert
+  ---
+  duration_ms: 92.331545
+  type: 'test'
+  ...
+# Subtest: Remote-Konfiguration akzeptiert nur GitHub/GitLab und sichere Refs
+ok 17 - Remote-Konfiguration akzeptiert nur GitHub/GitLab und sichere Refs
+  ---
+  duration_ms: 0.708087
+  type: 'test'
+  ...
+# Subtest: Folgeversion übernimmt Regressionstests, bleibt modular; Rollback wird neu geprüft und versioniert
+ok 18 - Folgeversion übernimmt Regressionstests, bleibt modular; Rollback wird neu geprüft und versioniert
+  ---
+  duration_ms: 435.8973
+  type: 'test'
+  ...
+# Subtest: R03/R04: Release prüft Rebuild, Fixtures und Dokumentation; Benutzerregeln bleiben erhalten
+ok 19 - R03/R04: Release prüft Rebuild, Fixtures und Dokumentation; Benutzerregeln bleiben erhalten
+  ---
+  duration_ms: 164.396063
+  type: 'test'
+  ...
+# Subtest: R05: erster Import behält auch in einem oder beiden Browsern fehlgeschlagene Baseline-Fälle
+ok 20 - R05: erster Import behält auch in einem oder beiden Browsern fehlgeschlagene Baseline-Fälle
+  ---
+  duration_ms: 81.707961
+  type: 'test'
+  ...
+# Subtest: R05: isolierter Testlauf speichert Tests zur Wiederverwendung, ohne Quell-HEAD zu ändern
+ok 21 - R05: isolierter Testlauf speichert Tests zur Wiederverwendung, ohne Quell-HEAD zu ändern
+  ---
+  duration_ms: 114.808268
+  type: 'test'
+  ...
+# Subtest: R02: optionaler manueller Testplan-Gate verhindert Coding vor Freigabe und erkennt nachträgliche Änderungen
+ok 22 - R02: optionaler manueller Testplan-Gate verhindert Coding vor Freigabe und erkennt nachträgliche Änderungen
+  ---
+  duration_ms: 77.75119
+  type: 'test'
+  ...
+# Subtest: R03: Release-Recovery taggt keinen zwischenzeitlich veränderten Projektstand
+ok 23 - R03: Release-Recovery taggt keinen zwischenzeitlich veränderten Projektstand
+  ---
+  duration_ms: 150.573448
+  type: 'test'
+  ...
+# (node:7653) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: R02: Testplan darf genehmigte Anforderungen weder weglassen noch umformulieren
+ok 24 - R02: Testplan darf genehmigte Anforderungen weder weglassen noch umformulieren
+  ---
+  duration_ms: 14.352854
+  type: 'test'
+  ...
+# Subtest: R02: reine Sichtbarkeitsprüfung ersetzt keine fachliche Assertion
+ok 25 - R02: reine Sichtbarkeitsprüfung ersetzt keine fachliche Assertion
+  ---
+  duration_ms: 22.662313
+  type: 'test'
+  ...
+# Subtest: R06: numerisches Enum kann keine Strings enthalten; generierte Daten werden ebenfalls geprüft
+ok 26 - R06: numerisches Enum kann keine Strings enthalten; generierte Daten werden ebenfalls geprüft
+  ---
+  duration_ms: 0.808555
+  type: 'test'
+  ...
+# Subtest: R06: eindeutige IDs und Beziehungen werden erzeugt und validiert
+ok 27 - R06: eindeutige IDs und Beziehungen werden erzeugt und validiert
+  ---
+  duration_ms: 5.681922
+  type: 'test'
+  ...
+# Subtest: R06: bewusst ungültige Daten benötigen exakt erwartete Fehler und einen Test
+ok 28 - R06: bewusst ungültige Daten benötigen exakt erwartete Fehler und einen Test
+  ---
+  duration_ms: 0.660837
+  type: 'test'
+  ...
+# Subtest: R07: eingefügte CSS-Marker werden nicht als Build-Anweisung interpretiert
+ok 29 - R07: eingefügte CSS-Marker werden nicht als Build-Anweisung interpretiert
+  ---
+  duration_ms: 1.577843
+  type: 'test'
+  ...
+# Subtest: R08: Konzeptprototypen mit Skript oder aktiven Attributen werden abgelehnt
+ok 30 - R08: Konzeptprototypen mit Skript oder aktiven Attributen werden abgelehnt
+  ---
+  duration_ms: 5.473763
+  type: 'test'
+  ...
+# Subtest: R09: explizit unverändertes Modul bleibt bei Reparatur bytegenau erhalten
+ok 31 - R09: explizit unverändertes Modul bleibt bei Reparatur bytegenau erhalten
+  ---
+  duration_ms: 0.903386
+  type: 'test'
+  ...
+# Subtest: R10: Recovery erhält Artefakte und kennzeichnet nur verwaiste aktive Aufträge
+ok 32 - R10: Recovery erhält Artefakte und kennzeichnet nur verwaiste aktive Aufträge
+  ---
+  duration_ms: 51.019887
+  type: 'test'
+  ...
+# Subtest: R11: Repository-Freigabe ist projekt- und branchbezogen; öffentliche Ziele abgelehnt
+ok 33 - R11: Repository-Freigabe ist projekt- und branchbezogen; öffentliche Ziele abgelehnt
+  ---
+  duration_ms: 1.634417
+  type: 'test'
+  ...
+# Subtest: R11: auch aus aktuellem Stand entfernte Secrets werden in echter Git-Historie gefunden
+ok 34 - R11: auch aus aktuellem Stand entfernte Secrets werden in echter Git-Historie gefunden
+  ---
+  duration_ms: 352.024012
+  type: 'test'
+  ...
+# Subtest: R14: Preview muss HTTPS und unabhängig von der Hauptsite sein
+ok 35 - R14: Preview muss HTTPS und unabhängig von der Hauptsite sein
+  ---
+  duration_ms: 0.572657
+  type: 'test'
+  ...
+# Subtest: R10: fehlender SQL-Queue-Eintrag wird für einen vollständig gespeicherten Intent wiederhergestellt
+ok 36 - R10: fehlender SQL-Queue-Eintrag wird für einen vollständig gespeicherten Intent wiederhergestellt
+  ---
+  duration_ms: 10.071834
+  type: 'test'
+  ...
+# (node:7834) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Preview readiness detects missing volume and keeps unsigned content inaccessible
+ok 37 - Preview readiness detects missing volume and keeps unsigned content inaccessible
+  ---
+  duration_ms: 179.387761
+  type: 'test'
+  ...
+# (node:7840) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Fachliche n:m-Referenzen, mehrere Fälle und obligatorische globale Tests ohne HTML
+ok 38 - Fachliche n:m-Referenzen, mehrere Fälle und obligatorische globale Tests ohne HTML
+  ---
+  duration_ms: 2.879448
+  type: 'test'
+  ...
+# Subtest: Fachliche Planung lehnt CSS/HTML-Selektoren ab
+ok 39 - Fachliche Planung lehnt CSS/HTML-Selektoren ab
+  ---
+  duration_ms: 0.846422
+  type: 'test'
+  ...
+# Subtest: Nur technische Zuordnung wird kompiliert; Sollwerte und Daten bleiben erhalten
+ok 40 - Nur technische Zuordnung wird kompiliert; Sollwerte und Daten bleiben erhalten
+  ---
+  duration_ms: 2.001019
+  type: 'test'
+  ...
+# Subtest: Geänderte UI-Zuordnung braucht eine Begründung
+ok 41 - Geänderte UI-Zuordnung braucht eine Begründung
+  ---
+  duration_ms: 0.524486
+  type: 'test'
+  ...
+# Subtest: Semantische Locator-Zuordnung und mehrdeutige Antwort
+ok 42 - Semantische Locator-Zuordnung und mehrdeutige Antwort
+  ---
+  duration_ms: 1.646174
+  type: 'test'
+  ...
+# Subtest: Manuell gelöschter Fall zeigt Prüflücke; neue Revision sperrt Freigabe
+ok 43 - Manuell gelöschter Fall zeigt Prüflücke; neue Revision sperrt Freigabe
+  ---
+  duration_ms: 28.824744
+  type: 'test'
+  ...
+# Subtest: Manuelle Fälle, globale Tests und konkrete Testdaten vor KI-Patch geschützt
+ok 44 - Manuelle Fälle, globale Tests und konkrete Testdaten vor KI-Patch geschützt
+  ---
+  duration_ms: 4.662024
+  type: 'test'
+  ...
+# Subtest: Historische Testfälle werden fachlich migriert und technisch neu zugeordnet, ohne Sollwerte zu ändern
+ok 45 - Historische Testfälle werden fachlich migriert und technisch neu zugeordnet, ohne Sollwerte zu ändern
+  ---
+  duration_ms: 1.870677
+  type: 'test'
+  ...
+# Subtest: CSV mit Quotes, Kommas und CRLF; beschädigte Tabellen abweisen
+ok 46 - CSV mit Quotes, Kommas und CRLF; beschädigte Tabellen abweisen
+  ---
+  duration_ms: 0.939099
+  type: 'test'
+  ...
+# Subtest: Dateiimport erhält Originalbytes und validiert Datentypen nach Schema
+ok 47 - Dateiimport erhält Originalbytes und validiert Datentypen nach Schema
+  ---
+  duration_ms: 7.329869
+  type: 'test'
+  ...
+# Subtest: Dateiimport lehnt fehlerhaftes UTF-8 und unerlaubte Formate ab
+ok 48 - Dateiimport lehnt fehlerhaftes UTF-8 und unerlaubte Formate ab
+  ---
+  duration_ms: 0.60885
+  type: 'test'
+  ...
+# Subtest: Veränderte Revisions-Fixtures verhindern Freigabe
+ok 49 - Veränderte Revisions-Fixtures verhindern Freigabe
+  ---
+  duration_ms: 9.075881
+  type: 'test'
+  ...
+1..49
+# tests 49
+# suites 0
+# pass 49
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3035.112148
+
+Additional local checks:
+- Compose and GitHub/GitLab YAML parsed: PASS (PyYAML; not Docker Compose CLI).
+- Static service/port/volume/network/migration/runner environment invariants: PASS.
+- Shell syntax checks (all scripts): PASS.
+- Node syntax checks (worker health, API integration script): PASS.
+- npm registry DNS check: EAI_AGAIN; lockfile cannot be generated locally.
+- Docker CLI not installed; Docker Compose smoke workflow supplied but NOT executed.
+- Live Dokploy, PostgreSQL, Node 26, full npm build and external runner/KI not verified.

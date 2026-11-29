@@ -1,0 +1,23 @@
+import type { JsonProvider, TestPlan } from '../factory/contracts.ts';
+import { readFile } from 'node:fs/promises';
+import { record } from '../factory/validate.ts';
+import { FunctionalPlanValidator, type FunctionalPlan, type TestDepth } from './functional-plan.ts';
+
+const format = `JSON {requirements:[{id,description}],datasets:[{id,seed,count,fields:[{name,type,min?,max?,values?,unique?,reference?:{dataset,field}}],rows?,profile?,expectedErrors?}],cases:[{id,requirements:[IDs],title,category,viewport,steps:[{action,target?,value?,dataset?,expected?,args?}]}],exclusions:[{category,reason}]}. Schritte click,fill,select,upload,text,value,visible,reload,download,overflow,call,healthy. target ist eine verständliche stabile fachliche Referenz, niemals HTML-ID, CSS-Selektor oder Playwright-Code. Kein target für reload,overflow,healthy. text/value/download: exakter Sollwert als String; call: fachlicher Funktionsname als target, args JSON-Array, expected JSON-String. upload dataset und optional Dateiname .json/.csv/.xlsx. Fachliche Sollwerte unabhängig berechnen. Dataset-Feldtypen string/integer/number/boolean/date; explizite rows für konkrete Fälle; invalid mit expectedErrors und passendem Test. Mehrere Fälle je Anforderung, mehrere Anforderungen je Fall. Zusätzliche Qualitätsanforderungen mit Q_ ID. G_START/G_LAYOUT werden automatisch ergänzt. Allgemeine Navigation, Formulare, Fehlerbehandlung, Datenerhalt, Browser, Offline, Barrierefreiheit, Performance, Sicherheit auf Anwendbarkeit prüfen; nicht prüfbare oder unpassende Kriterien begründen. Keine erfundenen Funktionen.`;
+export class TestPlanner {
+    private readonly ai: JsonProvider;
+    constructor(ai: JsonProvider) { this.ai = ai; }
+    async create(ctx: unknown, approved: TestPlan['requirements'] = [], depth: TestDepth = 'standard', draft = false): Promise<FunctionalPlan> {
+        const profiles=JSON.parse(await readFile(new URL('../../rules/testing/profiles.json',import.meta.url),'utf8'));
+        const plan = new FunctionalPlanValidator().validate(await this.ai.generate('Unabhängiger Test Agent: Plane fachliche Tests vor dem Bau. '+format+' Verwende die bereitgestellten Qualitätsprofile; gib für nicht abgedeckte Bereiche eine Begründung in exclusions an. Testtiefe beeinflusst Umfang, nie Pflichtprüfungen.', {context:ctx,approvedRequirements:approved,depth,profiles}),approved,depth,!draft);
+        if(!draft) await this.review(ctx,plan);
+        return plan;
+    }
+    async review(ctx:unknown, plan:FunctionalPlan) {
+        const review=record(await this.ai.generate('Unabhängiger Test Review Agent: Prüfe fachliche Aussagekraft, positive/negative Szenarien, Datenbeziehungen, allgemeine Qualität, Sollwerte und begründete Ausschlüsse. JSON {approved:boolean,findings:string}.', {context:ctx,plan}));
+        if(review.approved!==true) throw Error('Testplan nicht freigegeben: '+String(review.findings??'Prüfung erforderlich').slice(0,300));
+    }
+    async revise(ctx:unknown, plan:FunctionalPlan, instruction:string):Promise<unknown> {
+        return this.ai.generate('Unabhängiger Test Agent: Überarbeite nur verlangte Testfälle und Daten. '+format+' Antworte als Patch {upsertCases:[],removeCases:[IDs],upsertDatasets:[],removeDatasets:[IDs],addRequirements:[]}. Keine stillen Änderungen anderer Fälle, keine Änderung manueller/importierter Fälle oder expliziter Datenzeilen; Regressionen nur auf ausdrücklichen fachlichen Wunsch ändern; keine Änderung globaler Pflichtfälle. Löschungen nur wenn beauftragt; Prüflücken dürfen als Entwurf sichtbar bleiben.',{context:ctx,plan,instruction});
+    }
+}

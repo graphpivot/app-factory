@@ -1,0 +1,25 @@
+{
+  "mandatory": ["G_START", "G_LAYOUT"],
+  "depth": {
+    "basic": "Kritische Arbeitsabläufe, positive und negative Kernfälle; kurze Suite.",
+    "standard": "Alle wesentlichen Abläufe, relevante Randfälle, Datenbeziehungen, Regression und allgemeine Qualität.",
+    "deep": "Zusätzliche Kombinationen, seltene Zustände, komplexe Datenkonstellationen und gezielte Last-/Sicherheitsprüfungen innerhalb der Runner-Grenzen."
+  },
+  "qualityAreas": [
+    {"category":"Navigation", "checks":"Links, Menüs, Hauptabläufe und Rückwege"},
+    {"category":"Formulare", "checks":"Pflichtfelder, Eingabegrenzen, verständliche Fehlermeldungen"},
+    {"category":"Datenintegrität", "checks":"Import, Export, Beziehungen, Duplikate, fehlerhafte Dateien"},
+    {"category":"Persistenz", "checks":"Speichern, Neuladen und Wiederherstellen, sofern vorgesehen"},
+    {"category":"Barrierefreiheit", "checks":"Semantische Beschriftungen, Tastatur und Kontrast; nicht automatisierbare Aspekte ausdrücklich ausweisen"},
+    {"category":"Performance", "checks":"Repräsentative Datenmengen, explizite Grenzwerte; keine erfundenen Messwerte"},
+    {"category":"Sicherheit", "checks":"Ungültige Eingaben, sichere Anzeige, keine unerwartete Datenübertragung"},
+    {"category":"Geschäftsregeln", "checks":"Berechnungen, Rundung, Filter, Grenzwerte, fachliche Sollwerte"}
+  ],
+  "applicationTypes": {
+    "data-management": ["Datenintegrität", "Persistenz", "Formulare"],
+    "dashboard": ["Navigation", "Geschäftsregeln", "Performance"],
+    "calculation": ["Geschäftsregeln", "Formulare"],
+    "reporting": ["Datenintegrität", "Geschäftsregeln"],
+    "workflow": ["Navigation", "Formulare", "Persistenz"]
+  }
+}

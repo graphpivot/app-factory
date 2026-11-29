@@ -1,0 +1,145 @@
+# Dokploy Compose (not Swarm Stack). Domains: api:3000 and preview:3001.
+# Dokploy supplies Traefik labels in its Domains UI; never publish host ports.
+services:
+  postgres:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: appfactory
+      POSTGRES_USER: appfactory
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Required}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    networks: [backend]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U appfactory -d appfactory']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        REQUIRE_LOCKFILE: "${REQUIRE_LOCKFILE:-0}"
+    command: [node, packages/database/migrate.ts]
+    restart: 'no'
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://appfactory:${POSTGRES_PASSWORD:?Required}@postgres:5432/appfactory}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        REQUIRE_LOCKFILE: "${REQUIRE_LOCKFILE:-0}"
+    restart: unless-stopped
+    init: true
+    environment:
+      APP_ORIGIN: ${APP_ORIGIN:?Required}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://appfactory:${POSTGRES_PASSWORD:?Required}@postgres:5432/appfactory}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Required}
+      SESSION_SECRET: ${SESSION_SECRET:?Required}
+      PREVIEW_ORIGIN: ${PREVIEW_ORIGIN:?Required}
+      PREVIEW_SECRET: ${PREVIEW_SECRET:?Required}
+      RUNNER_URL: ${RUNNER_URL:-}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITLAB_TOKEN: ${GITLAB_TOKEN:-}
+      REMOTE_REPOSITORIES: ${REMOTE_REPOSITORIES:-}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
+    volumes:
+      - project_data:/data
+    expose: ['3000']
+    labels:
+      traefik.docker.network: dokploy-network
+    networks: [backend, dokploy-network]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    stop_grace_period: 30s
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        REQUIRE_LOCKFILE: "${REQUIRE_LOCKFILE:-0}"
+    command: [node, apps/worker/main.ts]
+    restart: unless-stopped
+    init: true
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://appfactory:${POSTGRES_PASSWORD:?Required}@postgres:5432/appfactory}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_MODEL_CONCEPT: ${AI_MODEL_CONCEPT:-}
+      AI_MODEL_ARCHITECTURE: ${AI_MODEL_ARCHITECTURE:-}
+      AI_MODEL_CODING: ${AI_MODEL_CODING:-}
+      AI_MODEL_TEST: ${AI_MODEL_TEST:-}
+      AI_MODEL_DOCS: ${AI_MODEL_DOCS:-}
+      AI_MAX_COMPLETION_TOKENS: ${AI_MAX_COMPLETION_TOKENS:-0}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1}
+      RUNNER_URL: ${RUNNER_URL:-}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-}
+    volumes:
+      - project_data:/data
+    networks: [backend, worker_egress]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 12m
+    healthcheck:
+      test: [CMD, node, apps/worker/health.mjs]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+  preview:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        REQUIRE_LOCKFILE: "${REQUIRE_LOCKFILE:-0}"
+    command: [node, apps/preview/main.ts]
+    restart: unless-stopped
+    environment:
+      APP_ORIGIN: ${APP_ORIGIN:?Required}
+      PREVIEW_SECRET: ${PREVIEW_SECRET:?Required}
+    volumes:
+      - project_data:/data:ro
+    expose: ['3001']
+    labels:
+      traefik.docker.network: dokploy-network
+    networks: [dokploy-network]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+networks:
+  backend:
+    internal: true
+  worker_egress: {}
+  dokploy-network:
+    external: true
+volumes:
+  postgres_data: {}
+  project_data: {}
