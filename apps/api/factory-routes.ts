@@ -56,7 +56,7 @@ export class FactoryRoutes {
         const root = '/api/projects/:id/factory';
         app.get<{
             Params: Params;
-        }>(root, async (req) => { await this.projects.get(this.user(req), req.params.id); return (await this.store.list(req.params.id)).map(({ concepts, proposedRequirements, conceptRevision, plan, report, baseline, approvedRequirements, functionalPlan, legacyRegression, revisionRequest, events, ...r }) => ({ ...r, events: [events[0], ...events.slice(-1)].filter((e, i, a) => i === 0 || e !== a[0]) })); });
+        }>(root, async (req) => { await this.projects.get(this.user(req), req.params.id); return (await this.store.list(req.params.id)).map(({ concepts, proposedRequirements, conceptRevision, plan, report, baseline, approvedRequirements, functionalPlan, testReviewFeedback, legacyRegression, revisionRequest, events, ...r }) => ({ ...r, events: [events[0], ...events.slice(-1)].filter((e, i, a) => i === 0 || e !== a[0]) })); });
         app.get<{
             Params: Params;
         }>(root + '/:run', async (req) => { const s = await this.state(req); return { ...s, concepts: s.concepts?.map(c => ({ ...c, prototype: '' })) }; });

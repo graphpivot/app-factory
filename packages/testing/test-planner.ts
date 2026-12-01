@@ -4,6 +4,13 @@ import { InvalidFixtureProfile, record } from '../factory/validate.ts';
 import { FunctionalPlanValidator, InvalidFunctionalTarget, standardRequirements, type FunctionalPlan, type TestDepth } from './functional-plan.ts';
 
 const format = `JSON {requirements:[{id,description}],datasets:[{id,seed,count,fields:[{name,type,min?,max?,values?,unique?,reference?:{dataset,field}}],rows?,profile?,expectedErrors?}],cases:[{id,requirements:[IDs],title,category,viewport,steps:[{action,target?,value?,dataset?,expected?,args?}]}],exclusions:[{category,reason}]}. Schritte click,fill,select,upload,text,value,visible,reload,download,overflow,call,healthy. target benennt das Bedienelement oder den fachlichen Wert in natürlicher Sprache, z. B. "Schaltfläche KPI-Details" oder "KPI-Wert in der Zeile Deutschland". Keine technischen Werte wie "#kpi-details", ".kpi-card" oder "[data-testid=kpi-value]". Die Felder selector und locator kommen in keinem Schritt vor. Kein target für reload,overflow,healthy. text/value/download: exakter Sollwert als String; call: fachlicher Funktionsname als target, args JSON-Array, expected JSON-String. upload dataset und optional Dateiname .json/.csv/.xlsx. Fachliche Sollwerte unabhängig berechnen. Dataset-Feldtypen string/integer/number/boolean/date; explizite rows für konkrete Fälle; datasets[].profile ist ausschließlich "valid" (oder weglassen) für gültige Daten bzw. "invalid" für absichtlich ungültige Daten. Keine Namen von Qualitätsprofilen wie Testkategorien in diesem Feld. Bei "invalid" sind explizite rows, erwartete Fehlercodes als expectedErrors (z. B. "menge:type") und ein Test mit anschließendem fachlichem Sollwert erforderlich. Mehrere Fälle je Anforderung, mehrere Anforderungen je Fall. Zusätzliche Qualitätsanforderungen mit Q_ ID. G_START/G_LAYOUT werden automatisch ergänzt. Allgemeine Navigation, Formulare, Fehlerbehandlung, Datenerhalt, Browser, Offline, Barrierefreiheit, Performance, Sicherheit auf Anwendbarkeit prüfen; nicht prüfbare oder unpassende Kriterien begründen. Keine erfundenen Funktionen.`;
+export class TestReviewRejected extends Error {
+    readonly findings: string;
+    constructor(findings: string) {
+        super('Testplan nicht freigegeben: ' + findings);
+        this.findings = findings;
+    }
+}
 export class TestPlanner {
     private readonly ai: JsonProvider;
     constructor(ai: JsonProvider) { this.ai = ai; }
@@ -42,8 +49,15 @@ export class TestPlanner {
         return new FunctionalPlanValidator().validate({ ...generated, requirements }, approved, depth, !draft);
     }
     async review(ctx:unknown, plan:FunctionalPlan) {
-        const review=record(await this.ai.generate('Unabhängiger Test Review Agent: Prüfe fachliche Aussagekraft, positive/negative Szenarien, Datenbeziehungen, allgemeine Qualität, Sollwerte und begründete Ausschlüsse. JSON {approved:boolean,findings:string}.', {context:ctx,plan}));
-        if(review.approved!==true) throw Error('Testplan nicht freigegeben: '+String(review.findings??'Prüfung erforderlich').slice(0,300));
+        const review = record(await this.ai.generate(
+            'Unabhängiger Test Review Agent: Prüfe fachliche Aussagekraft, positive/negative Szenarien, Datenbeziehungen, allgemeine Qualität, Sollwerte und begründete Ausschlüsse. '
+            + 'JSON {approved:boolean,findings:string}. Bei Ablehnung beginne mit den offenen Punkten. Schreibe pro Punkt eine eigene Zeile mit Testfall- oder Anforderungs-ID, konkretem Problem und erforderlicher Korrektur.',
+            { context: ctx, plan },
+        ));
+        if (review.approved !== true) {
+            const findings = typeof review.findings === 'string' ? review.findings.trim() : '';
+            throw new TestReviewRejected(findings || 'Der KI-Review hat keine konkrete Begründung geliefert.');
+        }
     }
     async revise(ctx:unknown, plan:FunctionalPlan, instruction:string):Promise<unknown> {
         return this.ai.generate('Unabhängiger Test Agent: Überarbeite nur verlangte Testfälle und Daten. '+format+' Antworte als Patch {upsertCases:[],removeCases:[IDs],upsertDatasets:[],removeDatasets:[IDs],addRequirements:[]}. Keine stillen Änderungen anderer Fälle, keine Änderung manueller/importierter Fälle oder expliziter Datenzeilen; Regressionen nur auf ausdrücklichen fachlichen Wunsch ändern; keine Änderung globaler Pflichtfälle. Löschungen nur wenn beauftragt; Prüflücken dürfen als Entwurf sichtbar bleiben.',{context:ctx,plan,instruction});

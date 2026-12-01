@@ -8,7 +8,7 @@ import { SingleHtmlBuilder, sha256 } from './build.ts';
 import { concepts, InvalidAgentOutput, source, knowledge, passed } from './validate.ts';
 import { GitService } from '../workspace/git.ts';
 import { ModulePlanner } from './module-planner.ts';
-import { TestPlanner } from '../testing/test-planner.ts';
+import { TestPlanner, TestReviewRejected } from '../testing/test-planner.ts';
 import { ContextManager } from './context.ts';
 import { EvidenceValidator } from '../release/evidence.ts';
 import { PlanRevisions } from '../testing/plan-revisions.ts';
@@ -185,7 +185,23 @@ export class FactoryEngine {
         }
         const plan=await revisions.readApproved(s);
         // Human-confirmed edits remain subject to an independent review before coding.
-        try { await new TestPlanner(this.ai).review({...ctx,selected},plan); } catch(e) { if(!s.manualTestApproval)throw e;s.approvedFunctionalHash=undefined;s.error=e instanceof Error?e.message:'Testreview fehlgeschlagen';await this.store.event(s,'test_plan_ready','Testreview beanstandet Entwurf. Bitte überarbeiten.');return; }
+        try {
+            await new TestPlanner(this.ai).review({ ...ctx, selected }, plan);
+        } catch (error) {
+            if (error instanceof TestReviewRejected) {
+                s.manualTestApproval = true;
+                s.testReviewFeedback = error.findings;
+                s.error = undefined;
+            } else {
+                if (!s.manualTestApproval) throw error;
+                s.error = error instanceof Error ? error.message : 'Testreview fehlgeschlagen';
+            }
+            s.approvedFunctionalHash = undefined;
+            await this.store.event(s, 'test_plan_ready', 'Testreview beanstandet den Entwurf. Bitte prüfen.');
+            return;
+        }
+        s.testReviewFeedback = undefined;
+        s.error = undefined;
         if (s.mode==='test') {
             if(!original) throw Error('Keine Testgrundlage');
             const execution=await this.compile(s,plan,original,'baseline',new RegressionCatalog().hints(s.legacyRegression,plan),undefined,s.legacyRegression,original);

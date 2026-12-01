@@ -27,6 +27,7 @@ class FakeModel implements JsonProvider {
     calls: string[] = [];
     inputs: unknown[] = [];
     allowCoverage = true;
+    reviewFindings?: string;
     async generate<T>(task: string, _input: unknown): Promise<T> {
         this.calls.push(task);
         this.inputs.push(_input);
@@ -40,7 +41,7 @@ class FakeModel implements JsonProvider {
             out = { concepts: ['A', 'B', 'C'].map(title => ({ title, description: 'Kompakt', tradeoffs: 'Klein', prototype: `<h1>${title} / ${round}</h1>` })) };
         }
         else if (task.startsWith('Unabhängiger Test Review'))
-            out = { approved: true, findings: 'OK' };
+            out = { approved: this.reviewFindings === undefined, findings: this.reviewFindings ?? 'OK' };
         else if (task.startsWith('Unabhängiger Test Agent: Ergänze gezielt'))
             out = { upsertCases: this.allowCoverage ? [{ id: 'COVER-R2', requirements: ['R2'], title: 'Summenzeile prüfen', steps: [{ action: 'text', target: 'Summenzeile', expected: '42' }] }] : [] };
         else if (task.startsWith('Unabhängiger Test Agent'))
@@ -229,6 +230,37 @@ test('Erster Testplan ergänzt offene Anforderungen automatisch vor der manuelle
         assert.equal(model.calls.filter(task => task.startsWith('Unabhängiger Test Agent: Ergänze gezielt')).length, 1);
         assert.equal(runner.calls, 0);
         await new PlanRevisions(store).approve(state, state.functionalHash);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+test('Abgelehnter Testplan zeigt vollständige Review-Hinweise und startet keine Implementierung', async () => {
+    const { root, workspace, store, state } = await setup();
+    try {
+        const model = new FakeModel();
+        const findings = ['T1: Abgleich der Werte für alle Vergleichsgruppen ergänzen. '.repeat(8), 'T2: Status nach erneutem Öffnen prüfen.'].join('\n');
+        model.reviewFindings = findings;
+        const runner = new FakeRunner();
+        const engine = new FactoryEngine(store, workspace, model, runner);
+        const revisions = new PlanRevisions(store);
+        await engine.execute(state, 'concept');
+        state.selected = 0;
+        state.manualTestApproval = true;
+        state.approvedRequirements = rawPlan.requirements;
+        await engine.execute(state, 'develop');
+        await revisions.approve(state, state.functionalHash);
+        await engine.execute(state, 'implement-test');
+
+        assert.ok(findings.length > 300);
+        const rejected = await store.load(state.projectId, state.id);
+        assert.equal(rejected.status, 'test_plan_ready');
+        assert.equal(rejected.testReviewFeedback, findings);
+        assert.equal(rejected.approvedFunctionalHash, undefined);
+        assert.equal(runner.calls, 0);
+        assert.ok(!model.calls.some(task => task.startsWith('Architecture')));
+
+        await revisions.save(rejected, rejected.functionalPlan!, 'Überarbeitung');
+        assert.equal((await store.load(state.projectId, state.id)).testReviewFeedback, undefined);
     } finally {
         await rm(root, { recursive: true, force: true });
     }

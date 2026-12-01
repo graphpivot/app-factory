@@ -17,7 +17,7 @@ export class PlanRevisions {
         await this.store.file(s,`functional-revision-${revision}.json`,serialized);
         await this.store.file(s,`functional-revision-${revision}-diff.json`,JSON.stringify({reason,delta,gaps:this.validator.gaps(plan)},null,2));
         for(const [id,data] of Object.entries(new FixtureSet().generate(plan)))await this.store.file(s,`revision-${revision}-fixture-${id}.json`,data);
-        s.functionalPlan=plan;s.functionalHash=hash;s.revision=revision;s.revisionDelta=delta;s.approvedFunctionalHash=undefined;s.approvedTestPlanHash=undefined;s.testPlanHash=undefined;s.plan=undefined;s.error=undefined;
+        s.functionalPlan=plan;s.functionalHash=hash;s.revision=revision;s.revisionDelta=delta;s.approvedFunctionalHash=undefined;s.approvedTestPlanHash=undefined;s.testPlanHash=undefined;s.plan=undefined;s.error=undefined;s.testReviewFeedback=undefined;
         await this.store.event(s,'test_plan_ready',`Testplan-Entwurf ${revision}: ${reason}. Neue Freigabe erforderlich.`);
     }
     patch(plan:FunctionalPlan,raw:unknown,approved:RunState['approvedRequirements'],origin:'ai'|'manual'|'imported'):FunctionalPlan {

@@ -108,6 +108,7 @@ export interface RunState {
     functionalPlan?: import('../testing/functional-plan.ts').FunctionalPlan;
     functionalHash?: string;
     approvedFunctionalHash?: string;
+    testReviewFeedback?: string;
     revision?: number;
     revisionDelta?: Record<string,string[]>;
     executionNamespace?: string;

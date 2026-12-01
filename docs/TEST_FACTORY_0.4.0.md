@@ -24,6 +24,8 @@ Dieselbe einmalige Korrektur gilt, wenn ein fachliches Ziel technische Selektore
 
 Vor dem Speichern der ersten Revision prüft der Worker die Abdeckung der Anforderungen und fordert bei Lücken einmal automatisch neue fachliche Sollprüfungen an. Ergänzungen verlangen neue IDs und mindestens eine geschlossene Prüflücke. Vorhandene Fälle, Daten und Anforderungstexte bleiben erhalten. Falls nach dem Versuch noch Lücken offen sind, speichert der Worker den Entwurf zur manuellen Prüfung, auch wenn automatische Freigabe gewählt wurde. Die Lücken sperren die Freigabe. Im Studio zeigt die Aktion **Fehlende Prüfungen mit KI ergänzen** die offenen Anforderungen und kann auch bei bereits gespeicherten Entwürfen erneut eine Ergänzung anstoßen.
 
+Lehnt der unabhängige Review einen bestätigten Testplan ab, kehrt der Auftrag zur Testplanfreigabe zurück. Das Studio zeigt die vollständige Review-Begründung zum aktuellen Entwurf mit Zeilenumbrüchen. Ein neuer Entwurf braucht eine erneute Freigabe und einen erneuten Review vor der Umsetzung.
+
 Ein Testfall kann mehrere Anforderungen prüfen. Beispiel (ein Datensatzprofil mit ID `orders-zero` muss vorhanden sein):
 
 ```json
