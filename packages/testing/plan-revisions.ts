@@ -33,6 +33,37 @@ export class PlanRevisions {
         for(const entry of read('addRequirements')){const r=record(entry),id=identifier(r.id);if(!id.startsWith('Q_')||next.requirements.some(x=>x.id===id))throw Error('Zusatzanforderung braucht neue Q_ ID');next.requirements.push({id,description:String(r.description??'')});}
         return this.validator.validate(next,approved??[],plan.depth,false);
     }
+    addCoverage(plan: FunctionalPlan, raw: unknown, approved: RunState['approvedRequirements']): FunctionalPlan {
+        const patch = record(raw);
+        if (Object.keys(patch).some(key => key !== 'upsertCases' && key !== 'upsertDatasets'))
+            throw Error('Bei der Ergänzung sind nur neue Testfälle und Datenprofile zulässig.');
+        const newIds = (entries: unknown, current: { id: string }[]) => {
+            if (!Array.isArray(entries) || entries.length > 160)
+                throw Error('Ungültige Liste für Ergänzungen.');
+            const ids = new Set(current.map(item => item.id));
+            for (const entry of entries) {
+                const id = identifier(record(entry).id);
+                if (ids.has(id))
+                    throw Error('Für Ergänzungen sind neue, eindeutige IDs erforderlich: ' + id);
+                ids.add(id);
+            }
+        };
+        newIds(patch.upsertCases, plan.cases);
+        newIds(patch.upsertDatasets ?? [], plan.datasets);
+        const gaps = new Set(this.validator.gaps(plan));
+        const validated = this.patch(plan, patch, approved, 'ai');
+        const cases = validated.cases.filter(testCase => !plan.cases.some(existing => existing.id === testCase.id));
+        const datasets = validated.datasets.filter(dataset => !plan.datasets.some(existing => existing.id === dataset.id));
+        if (cases.some(testCase => !testCase.requirements.some(id => gaps.has(id))))
+            throw Error('Neue Testfälle müssen mindestens eine offene Anforderung prüfen.');
+        const next = { ...plan, cases: [...plan.cases, ...cases], datasets: [...plan.datasets, ...datasets] };
+        const remaining = this.validator.gaps(next).length;
+        if (remaining >= gaps.size)
+            throw Error('Die Ergänzung enthält keinen passenden Sollwert für eine offene Anforderung.');
+        if (remaining === 0)
+            this.validator.assertCoverage(next);
+        return next;
+    }
     async approve(s:RunState,hash:unknown){this.assertCurrent(s,hash);const plan=s.functionalPlan!;this.validator.assertCoverage(plan);for(const r of [...(s.approvedRequirements??[]),...(s.legacyRegression?.requirements??[])])if(!plan.requirements.some(x=>x.id===r.id&&x.description===r.description))throw Error('Anforderung verändert: '+r.id);const serialized=await this.store.read(s,`functional-revision-${s.revision}.json`);if(sha256(serialized)!==hash)throw Error('Revision beschädigt.');for(const [id,data] of Object.entries(new FixtureSet().generate(plan)))if(await this.store.read(s,`revision-${s.revision}-fixture-${id}.json`)!==data)throw Error('Testdatenrevision verändert: '+id);await this.store.file(s,'approved-functional-plan.json',serialized);s.approvedFunctionalHash=s.functionalHash;}
     async readApproved(s:RunState):Promise<FunctionalPlan>{const raw=await this.store.read(s,'approved-functional-plan.json');if(!s.functionalPlan||sha256(raw)!==s.approvedFunctionalHash||raw!==JSON.stringify(s.functionalPlan,null,2))throw Error('Fachlicher Testplan verändert.');return s.functionalPlan;}
     async archiveImport(s:RunState,name:string,base64:string,hash:string){const id=randomUUID();await this.store.file(s,`test-import-${id}.json`,JSON.stringify({name,base64,sha256:hash},null,2));await this.store.file(s,`test-import-meta-${id}.json`,JSON.stringify({name,sha256:hash},null,2));}

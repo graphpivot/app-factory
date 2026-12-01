@@ -1,6 +1,7 @@
 import type { Dataset, Step, TestPlan } from '../factory/contracts.ts';
 import { identifier, record, text, validateStep, validateDatasets } from '../factory/validate.ts';
 import { FixtureSet } from './fixture-set.ts';
+import { uncoveredRequirements } from './coverage.ts';
 
 export type TestDepth = 'basic' | 'standard' | 'deep';
 export type LogicalStep = Omit<Step, 'selector' | 'locator'> & { target?: string };
@@ -68,7 +69,7 @@ export class FunctionalPlanValidator {
         return {id,requirements:refs,title:text(c.title,200),category:text(c.category??'Fachliche Funktionen',100),origin,viewport:c.viewport==='mobile'?'mobile':'desktop',steps};
     }
     gaps(plan:FunctionalPlan):string[] {
-        return plan.requirements.filter(r=>!plan.cases.some(c=>c.requirements.includes(r.id)&&c.steps.some(s=>['text','value','download','call',...(/(?:^|_)(G|Q)_/.test(r.id)?['visible','healthy','overflow']:[])].includes(s.action)))).map(r=>r.id);
+        return uncoveredRequirements(plan).map(requirement => requirement.id);
     }
     assertCoverage(plan:FunctionalPlan) {
         const gaps=this.gaps(plan); if(gaps.length) throw Error('Anforderungen ohne passenden Sollwert: '+gaps.join(', '));

@@ -18,6 +18,7 @@ import { ExecutionPlanComposer } from '../testing/execution-plan.ts';
 import type { FunctionalPlan } from '../testing/functional-plan.ts';
 import { BoundedProvider } from '../providers/budget.ts';
 import { RequirementApproval } from './requirements.ts';
+import { uncoveredRequirements } from '../testing/coverage.ts';
 export class FactoryEngine {
     private readonly store: RunStore;
     private readonly workspace: WorkspaceService;
@@ -49,7 +50,7 @@ export class FactoryEngine {
             await this.restore(s);
             return;
         }
-        if (kind.startsWith('revise-')) { await this.revise(s); return; }
+        if (kind.startsWith('revise-')) { await this.revise(s, kind.startsWith('revise-coverage-')); return; }
         await this.develop(s);
     }
     private async conceptRefinement(s: RunState) {
@@ -122,11 +123,20 @@ export class FactoryEngine {
             return concepts(await this.ai.generate(correction, context));
         }
     }
-    private async revise(s: RunState) {
+    private async revise(s: RunState, fillCoverage: boolean) {
         const revisions = new PlanRevisions(this.store);
         try {
-            if (!s.functionalPlan || !s.revisionRequest) throw Error('Änderungsauftrag fehlt.');
+            if (!s.functionalPlan) throw Error('Testplan fehlt.');
             const planner = new TestPlanner(this.ai), ctx = await this.context(s);
+            if (fillCoverage) {
+                const gaps = uncoveredRequirements(s.functionalPlan);
+                if (!gaps.length) throw Error('Keine offenen Anforderungen.');
+                const patch = await planner.coverGaps(ctx, s.functionalPlan, gaps);
+                const next = revisions.addCoverage(s.functionalPlan, patch, s.approvedRequirements);
+                await revisions.save(s, next, 'Fehlende Sollprüfungen ergänzt');
+                return;
+            }
+            if (!s.revisionRequest) throw Error('Änderungsauftrag fehlt.');
             const patch = await planner.revise(ctx, s.functionalPlan, s.revisionRequest);
             const next = revisions.patch(s.functionalPlan, patch, s.approvedRequirements, 'ai');
             await revisions.save(s, next, 'KI-Änderungsentwurf');

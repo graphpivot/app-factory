@@ -72,6 +72,24 @@ test('Testplaner korrigiert ein unbekanntes Fixture-Profil höchstens einmal', a
     assert.equal(attempts, 4);
 });
 test('Fachliche Planung lehnt CSS/HTML-Selektoren ab',()=>{const p=structuredClone(raw);p.cases[0].steps[0].target='#total';assert.throws(()=>validator.validate(p,requirements,'standard'),/fachliches Ziel/i);const q=structuredClone(raw);Object.assign(q.cases[0].steps[0],{selector:'#total'});assert.throws(()=>validator.validate(q,requirements,'standard'),/Selektoren/);});
+test('Gezielte Ergänzungen dürfen bestehende Tests nicht ersetzen und brauchen fachliche Sollwerte', async () => {
+    const { root, store } = await stateFixture();
+    try {
+        const revisions = new PlanRevisions(store);
+        const plan = validator.validate({ ...raw, cases: [raw.cases[1]] }, requirements, 'standard', false);
+        const supplemental = { ...raw.cases[0], requirements: ['R2'] };
+        assert.throws(() => revisions.addCoverage(plan, { removeCases: ['T2'], upsertCases: [supplemental] }, requirements), /nur neue Testfälle/);
+        assert.throws(() => revisions.addCoverage(plan, { upsertCases: [{ ...supplemental, id: 'T2' }] }, requirements), /neue, eindeutige IDs/);
+        const visible = { ...supplemental, steps: [{ action: 'visible', target: 'Auftragssumme' }] };
+        assert.throws(() => revisions.addCoverage(plan, { upsertCases: [visible] }, requirements), /keinen passenden Sollwert/);
+        const next = revisions.addCoverage(plan, { upsertCases: [supplemental] }, requirements);
+        assert.deepEqual(next.cases.slice(0, plan.cases.length), plan.cases);
+        assert.deepEqual(next.requirements, plan.requirements);
+        assert.deepEqual(validator.gaps(next), []);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
 test('Testplaner korrigiert Selektoren im fachlichen Ziel und behält fachliche Sollwerte', async () => {
     const invalid = structuredClone(raw);
     invalid.cases[1].steps[0].target = '  [data-testid=kpi-value]';

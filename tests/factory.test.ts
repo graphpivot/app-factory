@@ -40,6 +40,8 @@ class FakeModel implements JsonProvider {
         }
         else if (task.startsWith('Unabhängiger Test Review'))
             out = { approved: true, findings: 'OK' };
+        else if (task.startsWith('Unabhängiger Test Agent: Ergänze gezielt'))
+            out = { upsertCases: [{ id: 'COVER-R2', requirements: ['R2'], title: 'Summenzeile prüfen', steps: [{ action: 'text', target: 'Summenzeile', expected: '42' }] }] };
         else if (task.startsWith('Unabhängiger Test Agent'))
             out = {...rawPlan,cases:rawPlan.cases.map(c=>({id:c.id,title:c.title,requirements:[c.requirement],category:'Berechnung',steps:c.steps.map(({selector,...step})=>({...step,target:'Gesamtsumme'}))}))};
         else if (task.startsWith('Unabhängiger UI Discovery'))
@@ -168,15 +170,38 @@ test('Konzeptverfeinerung erhält frühere Entwürfe und bindet die Anforderunge
 
         const approve = await app.inject({
             method: 'POST', url: api + second.id + '/approve',
-            payload: { selected: 0, requirements: 'Summe je Sparkasse anzeigen', manualTestApproval: true },
+            payload: { selected: 0, requirements: 'Summe je Sparkasse anzeigen\nSummenzeile anzeigen', manualTestApproval: true },
         });
         assert.equal(approve.statusCode, 200, approve.body);
         assert.deepEqual(jobs.shift(), { run: second.id, kind: 'develop' });
         const approved = await store.load(state.projectId, second.id);
-        assert.deepEqual(approved.approvedRequirements, [{ id: 'R1', description: 'Summe je Sparkasse anzeigen' }]);
+        assert.deepEqual(approved.approvedRequirements, [
+            { id: 'R1', description: 'Summe je Sparkasse anzeigen' },
+            { id: 'R2', description: 'Summenzeile anzeigen' },
+        ]);
         await engine.execute(approved, 'develop');
         assert.equal(approved.status, 'test_plan_ready');
         assert.equal(approved.functionalPlan?.requirements[0].description, 'Summe je Sparkasse anzeigen');
+        const draft = (await store.load(state.projectId, second.id)).functionalPlan!;
+        const revisions = new PlanRevisions(store);
+        await assert.rejects(revisions.approve(approved, approved.functionalHash), /R2/);
+        const fill = await app.inject({
+            method: 'POST', url: api + second.id + '/revise-tests',
+            payload: { hash: approved.functionalHash, fillCoverage: true },
+        });
+        assert.equal(fill.statusCode, 200, fill.body);
+        const job = jobs.shift()!;
+        assert.equal(job.run, second.id);
+        assert.match(job.kind, /^revise-coverage-/);
+        const revised = await store.load(state.projectId, second.id);
+        await engine.execute(revised, job.kind);
+        assert.equal(revised.status, 'test_plan_ready');
+        assert.equal(revised.revision, 2);
+        assert.equal(revised.approvedFunctionalHash, undefined);
+        assert.deepEqual(revised.functionalPlan?.cases.slice(0, draft.cases.length), draft.cases);
+        const input = model.inputs[model.calls.findIndex(task => task.startsWith('Unabhängiger Test Agent: Ergänze gezielt'))] as { gaps: unknown };
+        assert.deepEqual(input.gaps, [{ id: 'R2', description: 'Summenzeile anzeigen' }]);
+        await revisions.approve(revised, revised.functionalHash);
     } finally {
         await app.close();
         await rm(root, { recursive: true, force: true });

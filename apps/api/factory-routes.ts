@@ -11,6 +11,7 @@ import type { JobQueue } from '../../packages/factory/queue.ts';
 import type { RunState } from '../../packages/factory/contracts.ts';
 import { RequirementApproval } from '../../packages/factory/requirements.ts';
 import { PlanRevisions } from '../../packages/testing/plan-revisions.ts';
+import { uncoveredRequirements } from '../../packages/testing/coverage.ts';
 import { TestImport } from '../../packages/testing/test-import.ts';
 import { ReleaseService } from '../../packages/release/service.ts';
 import { RemoteRepository, remoteConfig } from '../../packages/release/remote.ts';
@@ -161,7 +162,7 @@ export class FactoryRoutes {
                 return s;
             });
         }));
-        app.post<{Params:Params;Body:{hash?:unknown;patch?:unknown;instruction?:unknown;file?:unknown}}>(root+'/:run/revise-tests',async req=>this.safe(async()=>{
+        app.post<{Params:Params;Body:{hash?:unknown;patch?:unknown;instruction?:unknown;file?:unknown;fillCoverage?:unknown}}>(root+'/:run/revise-tests',async req=>this.safe(async()=>{
             const initial=await this.state(req);
             return this.repo.withProjectLock(initial.projectId,async()=>{
                 await this.unlocked(initial.projectId);
@@ -169,7 +170,15 @@ export class FactoryRoutes {
                 if(s.status!=='test_plan_ready'||s.base!==await this.workspace.head(s.projectId))throw new DomainError('Testplan nicht bearbeitbar.');
                 revisions.assertCurrent(s,req.body?.hash);
                 const body=req.body;
-                if([body.patch,body.instruction,body.file].filter(v=>v!==undefined).length!==1)throw new DomainError('Genau eine Änderungsaktion erforderlich.');
+                if([body.patch,body.instruction,body.file,body.fillCoverage].filter(v=>v!==undefined).length!==1)throw new DomainError('Genau eine Änderungsaktion erforderlich.');
+                if (body.fillCoverage !== undefined) {
+                    if (body.fillCoverage !== true || !uncoveredRequirements(s.functionalPlan!).length)
+                        throw new DomainError('Keine offenen Anforderungen für diese Ergänzung.');
+                    s.jobKind = 'revise-coverage-' + randomUUID();
+                    await this.store.event(s, 'queued', 'Ergänzung fehlender Sollprüfungen vorgemerkt.');
+                    await this.enqueue(s, s.jobKind);
+                    return s;
+                }
                 if(body.instruction!==undefined){
                     if(typeof body.instruction!=='string'||!body.instruction.trim()||body.instruction.length>10000)throw new DomainError('Änderungsauftrag ungültig.');
                     s.revisionRequest=body.instruction;s.jobKind='revise-'+randomUUID();

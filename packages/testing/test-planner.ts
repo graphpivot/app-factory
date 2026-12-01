@@ -48,4 +48,12 @@ export class TestPlanner {
     async revise(ctx:unknown, plan:FunctionalPlan, instruction:string):Promise<unknown> {
         return this.ai.generate('Unabhängiger Test Agent: Überarbeite nur verlangte Testfälle und Daten. '+format+' Antworte als Patch {upsertCases:[],removeCases:[IDs],upsertDatasets:[],removeDatasets:[IDs],addRequirements:[]}. Keine stillen Änderungen anderer Fälle, keine Änderung manueller/importierter Fälle oder expliziter Datenzeilen; Regressionen nur auf ausdrücklichen fachlichen Wunsch ändern; keine Änderung globaler Pflichtfälle. Löschungen nur wenn beauftragt; Prüflücken dürfen als Entwurf sichtbar bleiben.',{context:ctx,plan,instruction});
     }
+    async coverGaps(ctx: unknown, plan: FunctionalPlan, gaps: TestPlan['requirements']): Promise<unknown> {
+        return this.ai.generate('Unabhängiger Test Agent: Ergänze gezielt neue fachliche Tests für gaps. '
+            + format + ' Antwortformat für diese Ergänzung: {"upsertCases":[neue Testfälle],"upsertDatasets":[neue Datenprofile oder leer]}. '
+            + 'Referenziere pro neuem Fall mindestens eine ID aus gaps. Formuliere konkrete fachliche Sollwerte, etwa Text oder Wert. '
+            + 'Standards zur Sichtbarkeit ersetzen keine fachliche Sollprüfung. Verwende neue IDs und vorhandene Datenprofile, soweit passend. '
+            + 'Erhalte vorhandene Tests, Daten und Anforderungstexte. Keine Änderungen oder Löschungen und keine erfundenen Geschäftsregeln.',
+            { context: ctx, plan, gaps });
+    }
 }
