@@ -5,7 +5,7 @@ import { RunStore } from './store.ts';
 import { WorkspaceService } from '../workspace/workspace.ts';
 import { FixtureSet } from '../testing/fixture-set.ts';
 import { SingleHtmlBuilder, sha256 } from './build.ts';
-import { concepts, source, knowledge, passed } from './validate.ts';
+import { concepts, InvalidAgentOutput, source, knowledge, passed } from './validate.ts';
 import { GitService } from '../workspace/git.ts';
 import { ModulePlanner } from './module-planner.ts';
 import { TestPlanner } from '../testing/test-planner.ts';
@@ -32,8 +32,7 @@ export class FactoryEngine {
             throw new Error('Projektstand geändert. Neuen Auftrag anlegen.');
         if (kind === 'concept') {
             await this.store.event(s, 'concepting', 'KI erstellt Lösungsvarianten.');
-            const ctx = await this.context(s);
-            s.concepts = concepts(await this.ai.generate('Concept Agent: Erzeuge 1–3 fachlich unterschiedliche Konzepte. JSON {concepts:[{title,description,tradeoffs,prototype}]} mit vollständigen statischen HTML/CSS-Prototypen, ohne JavaScript. Bestand erhalten.', ctx));
+            s.concepts = await this.generateConcepts(await this.context(s));
             for (const [i, c] of s.concepts.entries())
                 await this.store.file(s, 'concept-' + i + '.html', c.prototype);
             await this.store.file(s, 'concepts.json', JSON.stringify(s.concepts, null, 2));
@@ -46,6 +45,23 @@ export class FactoryEngine {
         }
         if (kind.startsWith('revise-')) { await this.revise(s); return; }
         await this.develop(s);
+    }
+    private async generateConcepts(context: Awaited<ReturnType<ContextManager['load']>>) {
+        const task = 'Concept Agent: Erzeuge 1–3 fachlich unterschiedliche Konzepte. Bestand erhalten. '
+            + 'Antworte mit einem JSON-Objekt in der Form {"concepts":[{"title":"Titel","description":"Beschreibung","tradeoffs":"Vor- und Nachteile als Fließtext","prototype":"<h1>Prototyp</h1>"}]}. '
+            + 'Alle vier Felder sind Pflichtfelder und nichtleere JSON-Strings, auch tradeoffs. Keine Arrays oder Objekte in diesen Feldern. '
+            + 'Maximale Zeichenlängen: title 100, description und tradeoffs je 4000, prototype 150000. '
+            + 'Verwende kompakte, vollständige statische HTML/CSS-Prototypen mit eingebettetem CSS. Keine Skripte, Eventhandler, externen Ressourcen, '
+            + 'iframe-, object-, embed-, svg-, math-, base-, meta- oder link-Tags und kein CSS mit @import oder url().';
+        const result = await this.ai.generate(task, context);
+        try {
+            return concepts(result);
+        } catch (error) {
+            if (!(error instanceof InvalidAgentOutput))
+                throw error;
+            const correction = `${task} Korrigiere die vollständige Antwort. Validierungsfehler der ersten Antwort: ${error.message}`;
+            return concepts(await this.ai.generate(correction, context));
+        }
     }
     private async revise(s: RunState) {
         const revisions = new PlanRevisions(this.store);
@@ -280,3 +296,4 @@ export class FactoryEngine {
     }
     private async document(s: RunState, html: string): Promise<void> { await this.store.event(s, 'documenting', 'Funktionsweise und Spezifikation aktualisieren.'); const doc = knowledge(await this.ai.generate('Documentation Agent: JSON mit APPLICATION_BEHAVIOR, FUNCTIONAL_SPEC, DATA_MODEL, BUSINESS_RULES, ARCHITECTURE, DESIGN, KNOWN_ISSUES (Markdown-Strings). Beschreibe ausschließlich tatsächliche Funktionen anhand des Codes; kennzeichne ungetestete Aussagen. Testergebnisse sind die vorliegenden Nachweise, erfinde keine.', { request: s.request, html, functionalPlan:s.functionalPlan, plan: s.plan, report: s.report && { ...s.report, results: s.report.results.map(({ screenshot, ...r }) => r) }, baseline: s.baseline?.results.map(({ screenshot, ...r }) => r) })); await this.store.file(s, 'knowledge.json', JSON.stringify(doc, null, 2)); }
 }
+

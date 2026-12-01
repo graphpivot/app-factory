@@ -65,6 +65,39 @@ test('Reproduzierbare Fixtures und Datenbereiche', () => {
 test('Build deterministisch, Platzhalter und Modulgrenzen validiert', () => { const b = new SingleHtmlBuilder(), s = { html: shell, css: 'body{color:black}', modules: [{ name: 'core', code: 'window.x=1;' }] }; assert.equal(b.build(s), b.build(s)); assert.ok(b.build(s).includes('window.x=1;')); assert.throws(() => b.build({ ...s, html: '<p>kein Template</p>' })); assert.throws(() => b.build({ ...s, modules: [{ name: 'bad', code: '</script>' }] })); });
 test('Quality Gate verlangt beide Browser, alle Testfälle und exakten Hash', () => { const plan = testPlan(rawPlan); const report: TestReport = { artifactHash: 'abc', browsers: { chrome: '1', firefox: '2' }, results: [{ id: 'T1', browser: 'chrome', status: 'passed' }, { id: 'T1', browser: 'firefox', status: 'passed' }] }; assert.ok(passed(report, plan, 'abc')); assert.equal(passed(report, plan, 'wrong'), false); assert.equal(passed({ ...report, results: report.results.slice(0, 1) }, plan, 'abc'), false); });
 test('Modulplan weist Zyklen bzw. falsche Reihenfolge zurück', async () => { const ai: JsonProvider = { async generate<T>() { return { html: shell, css: '', tasks: [{ name: 'a', goal: 'A', contract: 'A', dependencies: ['b'] }, { name: 'b', goal: 'B', contract: 'B', dependencies: ['a'] }] } as T; } }; await assert.rejects(new ModulePlanner(ai).plan({}), /topologisch/); });
+test('Konzept-Agent korrigiert einen ungültigen Vorschlag einmal vor der Freigabe', async () => {
+    const { root, workspace, store, state } = await setup();
+    try {
+        const valid = ['A', 'B', 'C'].map(title => ({
+            title, description: 'Entwurf ' + title, tradeoffs: 'Kompaktes Layout', prototype: `<h1>${title}</h1>`,
+        }));
+        const invalid = { concepts: [valid[0], { ...valid[1], tradeoffs: ['Kompakt'] }, valid[2]] };
+        const tasks: string[] = [];
+        let correct = true;
+        const model: JsonProvider = {
+            async generate<T>(task: string): Promise<T> {
+                tasks.push(task);
+                return (task.includes('Validierungsfehler') && correct ? { concepts: valid } : invalid) as T;
+            },
+        };
+        const engine = new FactoryEngine(store, workspace, model, new FakeRunner());
+        await engine.execute(state, 'concept');
+        assert.equal(tasks.length, 2);
+        assert.match(tasks[1], /^Concept Agent:.*Vorschlag 2 \/ tradeoffs/);
+        assert.equal(state.status, 'concept_ready');
+        assert.deepEqual(state.concepts, valid);
+        assert.equal(await store.read(state, 'concept-2.html'), '<h1>C</h1>');
+
+        correct = false;
+        const newRun = { ...state, id: randomUUID(), status: 'queued' as const, concepts: undefined };
+        await assert.rejects(engine.execute(newRun, 'concept'), /Vorschlag 2 \/ tradeoffs.*JSON-String/);
+        assert.equal(tasks.length, 4);
+        assert.equal(newRun.status, 'concepting');
+        assert.equal(newRun.concepts, undefined);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
 test('Entwicklung mit Testdoubles: Konzeptfreigabe, Korrektur, echte Dateien/Git-Tag, unveränderlicher Testplan', async () => {
     const { root, workspace, store, state } = await setup();
     try {
@@ -277,3 +310,4 @@ test('R03: Release-Recovery taggt keinen zwischenzeitlich veränderten Projektst
         await rm(root, { recursive: true, force: true });
     }
 });
+

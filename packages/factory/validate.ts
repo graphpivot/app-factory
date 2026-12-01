@@ -1,15 +1,20 @@
 import { DataValidator } from '../testing/data-validator.ts';
 import type { Field } from './contracts.ts';
 import type { Concept, TestPlan, Source, Knowledge, TestReport } from './contracts.ts';
-const fail = (s: string): never => { throw new Error('Ungültiger Agentenoutput: ' + s); };
+export class InvalidAgentOutput extends Error {
+    constructor(detail: string) {
+        super('Ungültiger Agentenoutput: ' + detail);
+    }
+}
+const fail = (s: string): never => { throw new InvalidAgentOutput(s); };
 export function record(v: unknown): Record<string, unknown> {
     if (!v || typeof v !== 'object' || Array.isArray(v))
         return fail('Objekt erwartet');
     return v as Record<string, unknown>;
 }
-export function text(v: unknown, max = 100000): string {
+export function text(v: unknown, max = 100000, field?: string): string {
     if (typeof v !== 'string' || !v.trim() || v.length > max)
-        return fail('Text');
+        return fail(field ? `${field} muss ein nichtleerer JSON-String mit höchstens ${max} Zeichen sein.` : 'Text');
     return v;
 }
 export function identifier(v: unknown): string {
@@ -27,7 +32,18 @@ function unique(ids: string[]): void {
     if (new Set(ids).size !== ids.length)
         fail('Doppelte IDs');
 }
-export function concepts(v: unknown): Concept[] { return array(record(v).concepts, 1, 3).map(x => { const o = record(x); return { title: text(o.title, 100), description: text(o.description, 4000), tradeoffs: text(o.tradeoffs, 4000), prototype: staticPrototype(text(o.prototype, 150000)) }; }); }
+export function concepts(v: unknown): Concept[] {
+    return array(record(v).concepts, 1, 3).map((value, index) => {
+        const concept = record(value);
+        const label = `Vorschlag ${index + 1}`;
+        return {
+            title: text(concept.title, 100, `${label} / title`),
+            description: text(concept.description, 4000, `${label} / description`),
+            tradeoffs: text(concept.tradeoffs, 4000, `${label} / tradeoffs`),
+            prototype: staticPrototype(text(concept.prototype, 150000, `${label} / prototype`)),
+        };
+    });
+}
 export function staticPrototype(html: string): string {
     // Conservative rejection; the preview CSP independently prohibits scripts.
     if (/<\s*\/?\s*(script|iframe|object|embed|svg|math|base|meta|link)\b|\bon[a-z]+\s*=|javascript\s*:|@import|url\s*\(/i.test(html))
@@ -144,3 +160,4 @@ export function validateLocator(v: unknown): NonNullable<import('./contracts.ts'
 export function source(v: unknown): Source { const o = record(v); const modules = array(o.modules, 0, 30).map(x => { const m = record(x); return { name: identifier(m.name), code: text(m.code, 200000) }; }); unique(modules.map(x => x.name)); return { html: text(o.html, 1500000), css: typeof o.css === 'string' && o.css.length < 200000 ? o.css : fail('CSS'), modules, imported: o.imported === true }; }
 export function knowledge(v: unknown): Knowledge { const o = record(v); return Object.fromEntries(['APPLICATION_BEHAVIOR', 'FUNCTIONAL_SPEC', 'DATA_MODEL', 'BUSINESS_RULES', 'ARCHITECTURE', 'DESIGN', 'KNOWN_ISSUES'].map(k => [k, text(o[k], 30000)])) as unknown as Knowledge; }
 export function passed(report: TestReport, plan: TestPlan, hash: string): boolean { return report.artifactHash === hash && Object.keys(report.browsers).length === 2 && ['chrome', 'firefox'].every(b => typeof report.browsers[b] === 'string' && report.browsers[b].length > 0 && plan.cases.every(c => report.results.filter(r => r.browser === b && r.id === c.id && r.status === 'passed').length === 1)) && report.results.length === plan.cases.length * 2; }
+
