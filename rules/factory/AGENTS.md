@@ -16,13 +16,31 @@ Setze diese Vorgaben in allen drei Konzeptentwürfen und in der fertigen Anwendu
 | --- | --- | --- |
 | `--brand-red` | `#EE0000` | Hauptaktionen, Markenakzent und aktive Navigation |
 | `--brand-red-hover` | `#CC0000` | Hover- und Aktivzustand roter Hauptaktionen |
-| `--text` | `#202124` | Überschriften, Fließtext und Kennzahlen |
-| `--text-muted` | `#54585D` | Erläuterungen und sekundäre Beschriftungen |
-| `--page-bg` | `#F5F5F5` | Seitenhintergrund |
+| `--text` | `#000000` | Überschriften, Fließtext und Kennzahlen |
+| `--text-muted` | `var(--gray-dark-2)` | Erläuterungen und sekundäre Beschriftungen |
+| `--page-bg` | `var(--gray-light)` | Seitenhintergrund |
 | `--surface` | `#FFFFFF` | Kopfzeile, Karten und Text auf roten Schaltflächen |
-| `--border` | `#D8DADD` | Trennlinien und Kartenrahmen |
+| `--border` | `var(--gray-3)` | Dekorative Trennlinien und Kartenrahmen |
 
-Verwende die Werte als CSS-Variablen in `:root`. Nutze Weiß und neutrale Grautöne für große Flächen. Setze Rot gezielt für Marke und Hauptaktionen ein. Farbliche Unterschiede bei Diagrammen und Statusangaben müssen zusätzlich durch Text, Symbole oder Muster erkennbar sein. Achte auf mindestens 4,5:1 Kontrast bei normalem Text und sichtbare Tastaturfokusse, etwa mit einer dunklen Kontur und hellem Abstand zum Element. Verwende eine serifenlose Systemschrift, tabellarische Ziffern für KPIs und ausreichend Weißraum. Vermeide Verläufe und dekorative Effekte.
+Verwende die Werte als CSS-Variablen in `:root`. Nutze Weiß und die Graustufen für große Flächen. Setze Rot gezielt für Marke und Hauptaktionen ein. Verwende eine serifenlose Systemschrift, tabellarische Ziffern für KPIs und ausreichend Weißraum. Vermeide Verläufe und dekorative Effekte.
+
+### Graustufen für digitale Anwendungen
+
+| CSS-Variable | Farbe | Typischer Einsatz |
+| --- | --- | --- |
+| `--gray-light` | `#F0F0F0` | Seitenhintergrund |
+| `--gray-1` | `#E9E9E9` | Alternierende Tabellenzeilen |
+| `--gray-2` | `#E3E3E3` | Tabellenköpfe und neutrale Statusflächen |
+| `--gray-3` | `#D9D9D9` | Dekorative Trennlinien und Kartenrahmen |
+| `--gray-4` | `#CCCCCC` | Helle Diagrammfüllung mit dunkler Kontur |
+| `--gray-5` | `#BBBBBB` | Mittlere Diagrammfüllung mit dunkler Kontur |
+| `--gray-6` | `#999999` | Dunklere Diagrammfüllung mit dunkler Kontur |
+| `--gray-dark-1` | `#666666` | Eingabefeldrahmen und Achsen auf hellen Flächen |
+| `--gray-dark-2` | `#444444` | Sekundärtext, Tastaturfokus und Diagrammkonturen |
+
+Tabellen, Statusanzeigen und KPI-Vergleiche können vollständig in Graustufen dargestellt werden. Ordne wiederkehrenden Vergleichsgruppen dieselbe Darstellung zu. Verwende zusätzlich direkte Labels, Zahlen, Symbole oder unterschiedliche Linienstile, damit Datenreihen und Status auch ohne Farbunterschied verständlich bleiben. Achte auf mindestens 4,5:1 Kontrast für normalen Text und 3:1 für notwendige Bedienelementgrenzen und Datengrafiken gegenüber angrenzenden Flächen. Verwende sichtbare Tastaturfokusse mit dunkler Kontur und hellem Abstand zum Element.
+
+Die neun Grauwerte stammen aus der [Sparkassen-Farbrichtlinie, Seite 8](https://www.taunussparkasse.de/content/dam/myif/taunussparkasse/work/bilder/Logos/rl_Farbe_20250630.pdf#page=8).
 
 ### Kopfzeile und SVG-Logo
 
