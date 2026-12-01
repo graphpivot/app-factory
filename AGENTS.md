@@ -9,7 +9,7 @@ Baue die Plattform nach `docs/BAUSPEZIFIKATION.md`. Die UI-Referenz ist `docs/ap
 - Implementiere die Meilensteine der Spezifikation in kleinen, überprüfbaren vertikalen Schritten. Vor Codeänderungen relevante Regeln und ADRs lesen; Aufgaben, betroffene Pfade, Schnittstellen und Abnahmekriterien festlegen.
 - Node.js/TypeScript strict, Fastify, React/Vite, PostgreSQL (eigene persistente Queue). Modulare gemeinsame Codebasis, getrennte API-, Worker-, Preview- und Runner-Rollen. Keine unbegründeten Microservices. Gepinnte Abhängigkeiten, Lockfile, reproduzierbare Builds.
 - Zustandsmaschine, Rechte, Freigaben, Budgets und Quality Gates durch deterministischen Code erzwingen. KI-Ausgaben sind Vorschläge, nie Berechtigungen oder Beweis für Testerfolg. Eingaben und strukturierte Outputs validieren.
-- Konzeptfreigabe an konkrete Revision binden; bis zu drei HTML/CSS-Varianten vor dem Bau. Bei Änderungen Bestandsschutz und Baseline. Reines Testen ändert keine Quellbytes.
+- Konzeptfreigabe an konkrete Revision binden; drei HTML/CSS-Varianten vor dem Bau. Bei Änderungen Bestandsschutz und Baseline. Reines Testen ändert keine Quellbytes.
 - Jeder Auftrag erhält begrenzte Dateirechte, Basiscommit, Anforderungen, Regeln, Kriterien und Budget. Isolierte Worktrees; Konflikte kontrolliert integrieren. Job- und externe Operationen idempotent mit Lease/Journal absichern.
 
 ## Tests und Wissenspflege
@@ -61,3 +61,4 @@ Lies `rules/testing/AGENTS.md`, `rules/testing/profiles.json` und `docs/TEST_FAC
 - Kanonische Compose-Datei: `docker-compose.yml` im Repository-Root. Keine parallele veraltete Compose-Datei. Domainzuordnung in Dokploy: api:3000, preview:3001; nur diese Dienste an `dokploy-network`. DB und Migration privat, Worker mit eigenem Egress. Keine Host-Port-Mappings und kein Docker-Socket auf dem Hauptserver.
 - Direkter Compose-Build vom gewählten GitHub-Branch. Git in der Build-Phase installieren; bei fehlendem Lockfile nur im Staging-Modus (`REQUIRE_LOCKFILE=0`) initial auflösen, anschließend stets npm ci, vollständiger Build und Tests. Vorhandenes Lockfile nicht automatisch reparieren. Produktion verlangt geprüftes, eingechecktes Lockfile und `REQUIRE_LOCKFILE=1`. Optionaler GitHub-Verify-Workflow liefert Lockfile-Artefakt und Wegwerf-Compose-Smoke ohne Branch-Schreibrechte. Betriebsanleitung: `DEPLOYMENT_DOKPLOY.md`.
 - Status von CI und Live-Abnahme ausdrücklich von lokalen Tests unterscheiden.
+

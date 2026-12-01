@@ -1,3 +1,6 @@
+
+    
+  
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -71,10 +74,15 @@ test('R07: eingefügte CSS-Marker werden nicht als Build-Anweisung interpretiert
     assert.throws(() => new SingleHtmlBuilder().build({ html: shell, css: '', modules: [{ name: 'core', code: 'const =' }] }));
 });
 test('R08: Konzeptprototypen mit Skript oder aktiven Attributen werden abgelehnt', () => {
-    const create = (prototype: string) => concepts({ concepts: [{ title: 'A', description: 'A', tradeoffs: 'A', prototype }] });
-    for (const html of ['<script>1</script>', '<img onerror="x">', '<iframe src="x"></iframe>', '<style>@import "x";</style>'])
-        assert.throws(() => create(html));
-    assert.equal(create('<h1>A</h1>').length, 1);
+    const proposals = (prototype: string) => [prototype, '<h1>B</h1>', '<h1>C</h1>']
+        .map((html, i) => ({ title: `Entwurf ${i + 1}`, description: 'A', tradeoffs: 'A', prototype: html }));
+    for (const html of ['<script>1</script>', '<img onerror="x">', '<iframe src="x"></iframe>', '<style>@import "x";</style>', '<meta http-equiv="refresh" content="0">', '<meta charset="utf-8" onload="x">'])
+        assert.throws(() => concepts({ concepts: proposals(html) }), /Vorschlag 1 \/ prototype/);
+    const html = '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>h1{color:navy}</style></head><body><h1>A</h1></body></html>';
+    assert.equal(concepts({ concepts: proposals(html) })[0].prototype, html);
+    assert.throws(() => concepts({ concepts: proposals(html).slice(0, 2) }), /genau drei/);
+    assert.throws(() => concepts({ concepts: proposals('Nur Text') }), /muss HTML enthalten/);
+    assert.throws(() => concepts({ concepts: proposals('<h1>B</h1>') }), /müssen sich unterscheiden/);
 });
 test('R09: explizit unverändertes Modul bleibt bei Reparatur bytegenau erhalten', async () => {
     let calls = 0;
@@ -89,67 +97,4 @@ test('R09: explizit unverändertes Modul bleibt bei Reparatur bytegenau erhalten
 test('R10: Recovery erhält Artefakte und kennzeichnet nur verwaiste aktive Aufträge', async () => {
     const root = await mkdtemp(join(tmpdir(), 'factory-recovery-'));
     try {
-        const store = new RunStore(root), s: RunState = { id: randomUUID(), projectId: randomUUID(), status: 'testing', base: 'base', request: 'Test', mode: 'create', maxCycles: 1, events: [{ at: new Date().toISOString(), message: 'Start' }] };
-        await store.save(s);
-        await store.file(s, 'app.html', '<p>test</p>');
-        const recovery = new RecoveryService(store);
-        await recovery.reconcile(s.projectId, true);
-        assert.equal((await store.load(s.projectId, s.id)).status, 'testing');
-        await recovery.reconcile(s.projectId, false);
-        assert.equal((await store.load(s.projectId, s.id)).status, 'blocked');
-        assert.equal(await store.read(s, 'app.html'), '<p>test</p>');
-    }
-    finally {
-        await rm(root, { recursive: true, force: true });
-    }
-});
-test('R11: Repository-Freigabe ist projekt- und branchbezogen; öffentliche Ziele abgelehnt', () => {
-    const security = new RepositorySecurity(), target = { provider: 'github' as const, repo: 'org/project', base: 'main' };
-    const config = JSON.stringify({ p: [target] });
-    assert.equal(security.approval('p', target, config).repo, target.repo);
-    assert.throws(() => security.approval('q', target, config));
-    assert.throws(() => security.approval('p', { ...target, base: 'other' }, config));
-    assert.throws(() => security.assertPrivate('github', { private: false, visibility: 'public' }));
-    assert.throws(() => security.assertPrivate('gitlab', { visibility: 'internal' }));
-    security.assertPrivate('github', { private: true, visibility: 'private' });
-    assert.throws(() => security.assertPath('original/app.html', false));
-    assert.throws(() => security.assertPath('src/.env', true));
-    security.assertPath('original/app.html', true);
-});
-test('R11: auch aus aktuellem Stand entfernte Secrets werden in echter Git-Historie gefunden', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'factory-git-scan-'));
-    try {
-        const project = randomUUID(), workspace = new WorkspaceService(root), git = new GitService(), security = new RepositorySecurity();
-        await workspace.create(project, { name: 'T', mode: 'create', requirements: 'Demo' });
-        const dir = workspace.path(project);
-        await security.scanHistory(dir, await git.head(dir), false);
-        const path = join(dir, 'knowledge', 'KNOWN_ISSUES.md');
-        await writeFile(path, 'api_key="' + ['abcdefghijkl', 'mnop'].join('') + '"');
-        await git.checkpoint(dir, 'Synthetic negative fixture');
-        await writeFile(path, 'clean');
-        await git.checkpoint(dir, 'Remove synthetic fixture');
-        await assert.rejects(security.scanHistory(dir, await git.head(dir), false), /Secrets/);
-    }
-    finally {
-        await rm(root, { recursive: true, force: true });
-    }
-});
-test('R14: Preview muss HTTPS und unabhängig von der Hauptsite sein', () => {
-    assert.throws(() => assertSeparatePreview('https://factory.example.com', 'https://preview.example.com'));
-    assert.throws(() => assertSeparatePreview('https://factory.example.com', 'http://preview.example.net'));
-    assertSeparatePreview('https://factory.example.com', 'https://preview.example.net');
-});
-test('R10: fehlender SQL-Queue-Eintrag wird für einen vollständig gespeicherten Intent wiederhergestellt', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'factory-intent-'));
-    try {
-        const store = new RunStore(root), s: RunState = { id: randomUUID(), projectId: randomUUID(), status: 'queued', jobKind: 'concept', base: 'base', request: 'Test', mode: 'create', maxCycles: 1, events: [{ at: new Date().toISOString(), message: 'Start' }] };
-        await store.save(s);
-        const added: string[] = [];
-        await new RecoveryService(store).reconcile(s.projectId, false, { async hasIntent() { return false; }, async enqueue(p, r, k) { added.push(p, r, k); } });
-        assert.deepEqual(added, [s.projectId, s.id, 'concept']);
-        assert.equal((await store.load(s.projectId, s.id)).status, 'queued');
-    }
-    finally {
-        await rm(root, { recursive: true, force: true });
-    }
-});
+

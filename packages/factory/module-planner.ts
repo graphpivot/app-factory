@@ -16,7 +16,7 @@ export class ModulePlanner {
     private readonly ai: JsonProvider;
     constructor(ai: JsonProvider) { this.ai = ai; }
     async plan(context: unknown): Promise<Architecture> {
-        const raw = record(await this.ai.generate('Architecture and Design Agent: JSON {html,css,tasks:[{name,goal,contract,dependencies:[names],reuse?:boolean}]}. Vollständige HTML-Shell mit <!--FACTORY_CSS--> und <!--FACTORY_JS-->, CSS separat, Berücksichtige fachliche UI-Verträge; stabile data-testid wo semantische Rollen/Labels nicht eindeutig sind. 1–8 unabhängige JS-Module mit eindeutigen Namen, konkreten Schnittstellen, expliziten Abhängigkeiten in topologischer Reihenfolge. Kein externes Netzwerk, klassische JS-Skripte; APIs über einheitliche globale Namespace-Objekte, keine ES-Imports. Kein Quellcode in tasks. Bei Reparaturen reuse:true nur für unveränderte, nachweislich nicht betroffene Module mit gleicher Schnittstelle.', context));
+        const raw = record(await this.ai.generate('Architecture and Design Agent: JSON {html,css,tasks:[{name,goal,contract,dependencies:[names],reuse?:boolean}]}. Vollständige HTML-Shell mit <!--FACTORY_CSS--> und <!--FACTORY_JS-->, CSS separat. Übernimm Layout und visuelle Gestaltung aus dem freigegebenen selected.prototype. Plane Funktionen nach den freigegebenen Anforderungen und ersetze statische Platzhalter durch die dafür vorgesehenen UI-Elemente. Berücksichtige fachliche UI-Verträge; stabile data-testid wo semantische Rollen/Labels nicht eindeutig sind. 1–8 unabhängige JS-Module mit eindeutigen Namen, konkreten Schnittstellen, expliziten Abhängigkeiten in topologischer Reihenfolge. Kein externes Netzwerk, klassische JS-Skripte; APIs über einheitliche globale Namespace-Objekte, keine ES-Imports. Kein Quellcode in tasks. Bei Reparaturen reuse:true nur für unveränderte, nachweislich nicht betroffene Module mit gleicher Schnittstelle.', context));
         if (!Array.isArray(raw.tasks) || raw.tasks.length < 1 || raw.tasks.length > 8)
             throw new Error('Modulplan benötigt 1–8 Module.');
         const tasks: ModuleTask[] = [], seen = new Set<string>();
@@ -56,3 +56,4 @@ export class ModulePlanner {
         return { html: architecture.html, css: architecture.css, modules: architecture.tasks.map(t => completed.get(t.name)!) };
     }
 }
+
