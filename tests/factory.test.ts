@@ -26,6 +26,7 @@ const shell = '<!doctype html><html><head><!--FACTORY_CSS--></head><body><span i
 class FakeModel implements JsonProvider {
     calls: string[] = [];
     inputs: unknown[] = [];
+    allowCoverage = true;
     async generate<T>(task: string, _input: unknown): Promise<T> {
         this.calls.push(task);
         this.inputs.push(_input);
@@ -41,7 +42,7 @@ class FakeModel implements JsonProvider {
         else if (task.startsWith('Unabhängiger Test Review'))
             out = { approved: true, findings: 'OK' };
         else if (task.startsWith('Unabhängiger Test Agent: Ergänze gezielt'))
-            out = { upsertCases: [{ id: 'COVER-R2', requirements: ['R2'], title: 'Summenzeile prüfen', steps: [{ action: 'text', target: 'Summenzeile', expected: '42' }] }] };
+            out = { upsertCases: this.allowCoverage ? [{ id: 'COVER-R2', requirements: ['R2'], title: 'Summenzeile prüfen', steps: [{ action: 'text', target: 'Summenzeile', expected: '42' }] }] : [] };
         else if (task.startsWith('Unabhängiger Test Agent'))
             out = {...rawPlan,cases:rawPlan.cases.map(c=>({id:c.id,title:c.title,requirements:[c.requirement],category:'Berechnung',steps:c.steps.map(({selector,...step})=>({...step,target:'Gesamtsumme'}))}))};
         else if (task.startsWith('Unabhängiger UI Discovery'))
@@ -170,7 +171,7 @@ test('Konzeptverfeinerung erhält frühere Entwürfe und bindet die Anforderunge
 
         const approve = await app.inject({
             method: 'POST', url: api + second.id + '/approve',
-            payload: { selected: 0, requirements: 'Summe je Sparkasse anzeigen\nSummenzeile anzeigen', manualTestApproval: true },
+            payload: { selected: 0, requirements: 'Summe je Sparkasse anzeigen\nSummenzeile anzeigen', manualTestApproval: false },
         });
         assert.equal(approve.statusCode, 200, approve.body);
         assert.deepEqual(jobs.shift(), { run: second.id, kind: 'develop' });
@@ -179,8 +180,10 @@ test('Konzeptverfeinerung erhält frühere Entwürfe und bindet die Anforderunge
             { id: 'R1', description: 'Summe je Sparkasse anzeigen' },
             { id: 'R2', description: 'Summenzeile anzeigen' },
         ]);
+        model.allowCoverage = false;
         await engine.execute(approved, 'develop');
         assert.equal(approved.status, 'test_plan_ready');
+        assert.equal(approved.manualTestApproval, true);
         assert.equal(approved.functionalPlan?.requirements[0].description, 'Summe je Sparkasse anzeigen');
         const draft = (await store.load(state.projectId, second.id)).functionalPlan!;
         const revisions = new PlanRevisions(store);
@@ -194,6 +197,7 @@ test('Konzeptverfeinerung erhält frühere Entwürfe und bindet die Anforderunge
         assert.equal(job.run, second.id);
         assert.match(job.kind, /^revise-coverage-/);
         const revised = await store.load(state.projectId, second.id);
+        model.allowCoverage = true;
         await engine.execute(revised, job.kind);
         assert.equal(revised.status, 'test_plan_ready');
         assert.equal(revised.revision, 2);
@@ -204,6 +208,28 @@ test('Konzeptverfeinerung erhält frühere Entwürfe und bindet die Anforderunge
         await revisions.approve(revised, revised.functionalHash);
     } finally {
         await app.close();
+        await rm(root, { recursive: true, force: true });
+    }
+});
+test('Erster Testplan ergänzt offene Anforderungen automatisch vor der manuellen Freigabe', async () => {
+    const { root, workspace, store, state } = await setup();
+    try {
+        const model = new FakeModel();
+        const runner = new FakeRunner();
+        const engine = new FactoryEngine(store, workspace, model, runner);
+        await engine.execute(state, 'concept');
+        state.selected = 0;
+        state.manualTestApproval = true;
+        state.approvedRequirements = [...rawPlan.requirements, { id: 'R2', description: 'Summenzeile anzeigen' }];
+        await engine.execute(state, 'develop');
+        assert.equal(state.status, 'test_plan_ready');
+        assert.equal(state.revision, 1);
+        assert.equal(state.approvedFunctionalHash, undefined);
+        assert.equal(state.functionalPlan?.cases.find(testCase => testCase.id === 'COVER-R2')?.steps[0].expected, '42');
+        assert.equal(model.calls.filter(task => task.startsWith('Unabhängiger Test Agent: Ergänze gezielt')).length, 1);
+        assert.equal(runner.calls, 0);
+        await new PlanRevisions(store).approve(state, state.functionalHash);
+    } finally {
         await rm(root, { recursive: true, force: true });
     }
 });

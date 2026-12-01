@@ -22,7 +22,7 @@ Für synthetische Testdatensätze erlaubt `profile` die Werte `valid` und `inval
 
 Dieselbe einmalige Korrektur gilt, wenn ein fachliches Ziel technische Selektoren oder Locator-Felder enthält. Die Meldung nennt Testfall-ID und Schrittnummer. Der Korrekturauftrag verlangt fachliche Beschreibungen bei gleicher Testabdeckung und gleichen fachlichen Sollwerten.
 
-Bei Prüflücken zeigt das Studio die offenen Anforderungstexte und die Aktion **Fehlende Prüfungen mit KI ergänzen**. Sie beauftragt nur neue fachliche Tests und gegebenenfalls neue Datenprofile. Die Anwendung verlangt neue IDs und mindestens eine geschlossene Prüflücke, bevor sie eine neue Revision speichert. Bereits vorhandene Fälle, Daten und Anforderungstexte bleiben erhalten. Weitere Lücken sperren weiterhin die manuelle Freigabe. Die Aktion gilt auch für gespeicherte Entwürfe.
+Vor dem Speichern der ersten Revision prüft der Worker die Abdeckung der Anforderungen und fordert bei Lücken einmal automatisch neue fachliche Sollprüfungen an. Ergänzungen verlangen neue IDs und mindestens eine geschlossene Prüflücke. Vorhandene Fälle, Daten und Anforderungstexte bleiben erhalten. Falls nach dem Versuch noch Lücken offen sind, speichert der Worker den Entwurf zur manuellen Prüfung, auch wenn automatische Freigabe gewählt wurde. Die Lücken sperren die Freigabe. Im Studio zeigt die Aktion **Fehlende Prüfungen mit KI ergänzen** die offenen Anforderungen und kann auch bei bereits gespeicherten Entwürfen erneut eine Ergänzung anstoßen.
 
 Ein Testfall kann mehrere Anforderungen prüfen. Beispiel (ein Datensatzprofil mit ID `orders-zero` muss vorhanden sein):
 

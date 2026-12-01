@@ -185,7 +185,7 @@ export class FactoryEngine {
         }
         const plan=await revisions.readApproved(s);
         // Human-confirmed edits remain subject to an independent review before coding.
-        try { await new TestPlanner(this.ai).review(ctx,plan); } catch(e) { if(!s.manualTestApproval)throw e;s.approvedFunctionalHash=undefined;s.error=e instanceof Error?e.message:'Testreview fehlgeschlagen';await this.store.event(s,'test_plan_ready','Testreview beanstandet Entwurf. Bitte überarbeiten.');return; }
+        try { await new TestPlanner(this.ai).review({...ctx,selected},plan); } catch(e) { if(!s.manualTestApproval)throw e;s.approvedFunctionalHash=undefined;s.error=e instanceof Error?e.message:'Testreview fehlgeschlagen';await this.store.event(s,'test_plan_ready','Testreview beanstandet Entwurf. Bitte überarbeiten.');return; }
         if (s.mode==='test') {
             if(!original) throw Error('Keine Testgrundlage');
             const execution=await this.compile(s,plan,original,'baseline',new RegressionCatalog().hints(s.legacyRegression,plan),undefined,s.legacyRegression,original);
@@ -262,9 +262,25 @@ export class FactoryEngine {
             if(baseline&&s.mode!=='test') s.baseline=await this.check(s,original,baseline,'baseline');
         }
         if(s.mode!=='test'&&!s.approvedRequirements)throw Error('Fachliche Anforderungsfreigabe fehlt.');
-        const newPlan=await planner.create({...ctx,selected},s.approvedRequirements??[],depth,Boolean(s.manualTestApproval));
-        const plan=s.legacyRegression?new RegressionCatalog().extend(newPlan,s.legacyRegression,s.approvedRequirements??[]):newPlan;
-        await new PlanRevisions(this.store).save(s,plan,'Erste fachliche Teststrategie');
+        const context = { ...ctx, selected };
+        const newPlan = await planner.create(context, s.approvedRequirements ?? [], depth, true);
+        let plan = s.legacyRegression
+            ? new RegressionCatalog().extend(newPlan, s.legacyRegression, s.approvedRequirements ?? [])
+            : newPlan;
+        const revisions = new PlanRevisions(this.store);
+        const gaps = uncoveredRequirements(plan);
+        if (gaps.length) {
+            await this.store.event(s, 'planning', 'KI ergänzt fehlende Sollprüfungen für ' + gaps.map(requirement => requirement.id).join(', ') + '.');
+            try {
+                const patch = await planner.coverGaps(context, plan, gaps);
+                plan = revisions.addCoverage(plan, patch, s.approvedRequirements);
+            } catch {
+                await this.store.event(s, 'planning', 'Automatische Ergänzung war nicht möglich. Der Entwurf bleibt zur Prüfung erhalten.');
+            }
+        }
+        if (uncoveredRequirements(plan).length)
+            s.manualTestApproval = true;
+        await revisions.save(s, plan, 'Erste fachliche Teststrategie');
     }
     private async restore(s: RunState): Promise<void> {
         if (!s.restoreFrom || !/^v[0-9]+\.[0-9]+\.[0-9]+$/.test(s.restoreFrom))
