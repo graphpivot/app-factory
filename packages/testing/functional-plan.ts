@@ -24,6 +24,11 @@ const standardCases: FunctionalCase[] = [
     {id:'G_LAYOUT_MOBILE', requirements:['G_LAYOUT'], title:'Mobiles Layout', category:'Allgemeine Qualität', origin:'standard', viewport:'mobile', steps:[{action:'overflow'}]}
 ];
 export const standardCaseIds = standardCases.map(c=>c.id);
+export class InvalidFunctionalTarget extends Error {
+    constructor(caseId: string, stepNumber: number) {
+        super(`Testfall ${caseId}, Schritt ${stepNumber}: Fachliches Ziel statt HTML-Selektor erforderlich. Beschreibe das Bedienelement fachlich. Technische Selektoren und Locator-Felder gehören in die spätere Zuordnung.`);
+    }
+}
 function list(v: unknown, max: number): unknown[] { if (!Array.isArray(v) || v.length > max) throw Error('Ungültige Liste / Limit'); return v; }
 function distinct(ids: string[]) { if (new Set(ids).size !== ids.length) throw Error('Doppelte IDs'); }
 export class FunctionalPlanValidator {
@@ -44,13 +49,14 @@ export class FunctionalPlanValidator {
         return plan;
     }
     private case(raw:unknown, requirements:TestPlan['requirements'], datasets:Dataset[]):FunctionalCase {
-        const c=record(raw), refs=list(c.requirements,50).map(identifier); distinct(refs);
+        const c=record(raw), id=identifier(c.id), refs=list(c.requirements,50).map(identifier); distinct(refs);
         if(!refs.length || refs.some(id=>!requirements.some(r=>r.id===id))) throw Error('Unbekannte Anforderung');
-        const steps=list(c.steps,25).map(rawStep=>{
+        const steps=list(c.steps,25).map((rawStep, index)=>{
             const s=record(rawStep);
-            if ('selector' in s || 'locator' in s) throw Error('Fachliche Tests dürfen keine technischen Selektoren enthalten.');
+            if ('selector' in s || 'locator' in s) throw new InvalidFunctionalTarget(id, index + 1);
             const action=text(s.action,20), target=noTarget(action)?undefined:text(s.target,300);
-            if(target && /^(#|\[|\.|\/\/)|data-testid\s*=|getBy(Role|TestId|Label)\(/.test(target)) throw Error('Fachliches Ziel statt HTML-Selektor erforderlich.');
+            if(target && /^(#|\[|\.|\/\/)|data-testid\s*=|getBy(Role|TestId|Label)\(/.test(target.trim()))
+                throw new InvalidFunctionalTarget(id, index + 1);
             // Reuse the executable step schema for structural validation only; no synthetic selector is persisted.
             const check={...s,selector:noTarget(action)?undefined:'logicalTarget'};
             const safe = validateStep(check, datasets);
@@ -59,7 +65,7 @@ export class FunctionalPlanValidator {
         });
         if(!steps.length || !steps.some(s=>['text','value','download','call','visible','overflow','healthy'].includes(s.action))) throw Error('Test ohne Prüfergebnis');
         const origin=c.origin==='manual'||c.origin==='imported'||c.origin==='regression' ? c.origin : 'ai';
-        return {id:identifier(c.id),requirements:refs,title:text(c.title,200),category:text(c.category??'Fachliche Funktionen',100),origin,viewport:c.viewport==='mobile'?'mobile':'desktop',steps};
+        return {id,requirements:refs,title:text(c.title,200),category:text(c.category??'Fachliche Funktionen',100),origin,viewport:c.viewport==='mobile'?'mobile':'desktop',steps};
     }
     gaps(plan:FunctionalPlan):string[] {
         return plan.requirements.filter(r=>!plan.cases.some(c=>c.requirements.includes(r.id)&&c.steps.some(s=>['text','value','download','call',...(/(?:^|_)(G|Q)_/.test(r.id)?['visible','healthy','overflow']:[])].includes(s.action)))).map(r=>r.id);

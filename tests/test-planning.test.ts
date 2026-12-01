@@ -72,6 +72,35 @@ test('Testplaner korrigiert ein unbekanntes Fixture-Profil höchstens einmal', a
     assert.equal(attempts, 4);
 });
 test('Fachliche Planung lehnt CSS/HTML-Selektoren ab',()=>{const p=structuredClone(raw);p.cases[0].steps[0].target='#total';assert.throws(()=>validator.validate(p,requirements,'standard'),/fachliches Ziel/i);const q=structuredClone(raw);Object.assign(q.cases[0].steps[0],{selector:'#total'});assert.throws(()=>validator.validate(q,requirements,'standard'),/Selektoren/);});
+test('Testplaner korrigiert Selektoren im fachlichen Ziel und behält fachliche Sollwerte', async () => {
+    const invalid = structuredClone(raw);
+    invalid.cases[1].steps[0].target = '  [data-testid=kpi-value]';
+    const corrected = structuredClone(raw);
+    corrected.cases[1].steps[0].target = 'KPI-Wert in der Zeile Deutschland';
+    let responses = 0;
+    let repair = true;
+    const ai: JsonProvider = {
+        async generate<T>(task: string, input: unknown): Promise<T> {
+            responses++;
+            assert.match(task, /Schaltfläche KPI-Details/);
+            if (task.includes('Validierungsfehler:')) {
+                assert.match(task, /Testfall T2, Schritt 1/);
+                assert.deepEqual((input as { draftToCorrect: unknown }).draftToCorrect, invalid);
+                return (repair ? corrected : invalid) as T;
+            }
+            return invalid as T;
+        },
+    };
+    const planner = new TestPlanner(ai);
+    const plan = await planner.create({}, requirements, 'standard', true);
+    assert.equal(plan.cases[1].steps[0].target, 'KPI-Wert in der Zeile Deutschland');
+    assert.equal(plan.cases[1].steps[0].expected, '0');
+    assert.deepEqual(validator.gaps(plan), []);
+    assert.equal(responses, 2);
+    repair = false;
+    await assert.rejects(planner.create({}, requirements, 'standard', true), /Testfall T2, Schritt 1: Fachliches Ziel/);
+    assert.equal(responses, 4);
+});
 test('Nur technische Zuordnung wird kompiliert; Sollwerte und Daten bleiben erhalten',()=>{const p=make();const compiled=new UiContractManager().compile(p,bindings());assert.equal(compiled.cases[0].steps[0].expected,'42');assert.equal(compiled.cases[1].steps[0].expected,'0');assert.equal(compiled.cases[0].steps[0].selector,'#total');assert.deepEqual(compiled.cases[0].requirements,['R1','R2']);assert.throws(()=>new UiContractManager().compile(p,bindings().slice(1)),/unvollständig/);});
 test('Geänderte UI-Zuordnung braucht eine Begründung',async()=>{const ai:JsonProvider={async generate<T>(){return {bindings:[{caseId:'T1',index:0,selector:'#new'},{caseId:'T2',index:0,selector:'#total'}]} as T;}};await assert.rejects(new UiContractManager().discover(ai,make(),'<span id="new">42</span>',bindings()));});
 test('Semantische Locator-Zuordnung und mehrdeutige Antwort',async()=>{const b=[{caseId:'T1',index:0,locator:{kind:'role' as const,role:'status',name:'Summe'}},{caseId:'T2',index:0,selector:'#total'}];assert.equal(new UiContractManager().compile(make(),b).cases[0].steps[0].locator?.name,'Summe');assert.throws(()=>new UiContractManager().compile(make(),[b[0],b[0]]));});

@@ -20,6 +20,8 @@ Nach den drei Konzeptentwürfen erstellt der Worker einen bearbeitbaren Anforder
 
 Für synthetische Testdatensätze erlaubt `profile` die Werte `valid` und `invalid`. Ohne Angabe gilt `valid`. Bei einem unbekannten Wert fordert der initiale Testplaner einmal eine korrigierte Antwort an und prüft anschließend den vollständigen Plan. Bleibt der Wert ungültig, nennt die Fehlermeldung die ID des Testdatensatzes.
 
+Dieselbe einmalige Korrektur gilt, wenn ein fachliches Ziel technische Selektoren oder Locator-Felder enthält. Die Meldung nennt Testfall-ID und Schrittnummer. Der Korrekturauftrag verlangt fachliche Beschreibungen bei gleicher Testabdeckung und gleichen fachlichen Sollwerten.
+
 Ein Testfall kann mehrere Anforderungen prüfen. Beispiel (ein Datensatzprofil mit ID `orders-zero` muss vorhanden sein):
 
 ```json
