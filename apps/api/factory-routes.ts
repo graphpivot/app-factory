@@ -7,7 +7,7 @@ import { ProjectService } from '../../packages/projects/service.ts';
 import { WorkspaceService } from '../../packages/workspace/workspace.ts';
 import type { ProjectRepository } from '../../packages/database/repository.ts';
 import { RunStore } from '../../packages/factory/store.ts';
-import { JobQueue } from '../../packages/factory/queue.ts';
+import type { JobQueue } from '../../packages/factory/queue.ts';
 import type { RunState } from '../../packages/factory/contracts.ts';
 import { RequirementApproval } from '../../packages/factory/requirements.ts';
 import { PlanRevisions } from '../../packages/testing/plan-revisions.ts';
@@ -23,9 +23,9 @@ export class FactoryRoutes {
     private readonly workspace: WorkspaceService;
     private readonly repo: ProjectRepository;
     private readonly store: RunStore;
-    private readonly queue: JobQueue;
+    private readonly queue: Pick<JobQueue, 'active' | 'enqueue'>;
     private readonly user: (req: FastifyRequest) => string;
-    constructor(projects: ProjectService, workspace: WorkspaceService, repo: ProjectRepository, store: RunStore, queue: JobQueue, user: (req: FastifyRequest) => string) { this.projects = projects; this.workspace = workspace; this.repo = repo; this.store = store; this.queue = queue; this.user = user; }
+    constructor(projects: ProjectService, workspace: WorkspaceService, repo: ProjectRepository, store: RunStore, queue: Pick<JobQueue, 'active' | 'enqueue'>, user: (req: FastifyRequest) => string) { this.projects = projects; this.workspace = workspace; this.repo = repo; this.store = store; this.queue = queue; this.user = user; }
     private async state(req: FastifyRequest<{
         Params: Params;
     }>): Promise<RunState> {
@@ -55,7 +55,7 @@ export class FactoryRoutes {
         const root = '/api/projects/:id/factory';
         app.get<{
             Params: Params;
-        }>(root, async (req) => { await this.projects.get(this.user(req), req.params.id); return (await this.store.list(req.params.id)).map(({ concepts, plan, report, baseline, approvedRequirements, functionalPlan, legacyRegression, revisionRequest, events, ...r }) => ({ ...r, events: [events[0], ...events.slice(-1)].filter((e, i, a) => i === 0 || e !== a[0]) })); });
+        }>(root, async (req) => { await this.projects.get(this.user(req), req.params.id); return (await this.store.list(req.params.id)).map(({ concepts, proposedRequirements, conceptRevision, plan, report, baseline, approvedRequirements, functionalPlan, legacyRegression, revisionRequest, events, ...r }) => ({ ...r, events: [events[0], ...events.slice(-1)].filter((e, i, a) => i === 0 || e !== a[0]) })); });
         app.get<{
             Params: Params;
         }>(root + '/:run', async (req) => { const s = await this.state(req); return { ...s, concepts: s.concepts?.map(c => ({ ...c, prototype: '' })) }; });
@@ -81,6 +81,39 @@ export class FactoryRoutes {
                 s.jobKind = mode === 'test' ? 'develop' : 'concept';
                 await this.store.save(s);
                 await this.enqueue(s, s.jobKind);
+                return s;
+            });
+        }));
+        app.post<{
+            Params: Params;
+            Body: { selected?: unknown; instruction?: unknown; requirementsDraft?: unknown };
+        }>(root + '/:run/refine-concept', async (req) => this.safe(async () => {
+            const initial = await this.state(req);
+            return this.repo.withProjectLock(initial.projectId, async () => {
+                await this.unlocked(initial.projectId);
+                const source = await this.state(req);
+                const { selected, instruction, requirementsDraft } = req.body ?? {};
+                if (source.status !== 'concept_ready' || source.mode === 'test' || typeof selected !== 'number'
+                    || !Number.isInteger(selected) || !source.concepts?.[selected]
+                    || source.base !== await this.workspace.head(source.projectId))
+                    throw new DomainError('Basisentwurf nicht mehr gültig.');
+                if (typeof instruction !== 'string' || !instruction.trim() || instruction.length > 4000)
+                    throw new DomainError('Änderungswunsch mit 1–4000 Zeichen erforderlich.');
+                if (requirementsDraft !== undefined && typeof requirementsDraft !== 'string')
+                    throw new DomainError('Anforderungsentwurf muss Text sein.');
+                const draft = requirementsDraft?.trim()
+                    ? new RequirementApproval().fromText(requirementsDraft).map(r => r.description).join('\n')
+                    : undefined;
+                const s: RunState = {
+                    id: randomUUID(), projectId: source.projectId, status: 'queued',
+                    base: source.base, request: source.request, mode: source.mode, maxCycles: source.maxCycles,
+                    testDepth: source.testDepth, manualTestApproval: source.manualTestApproval,
+                    jobKind: 'concept',
+                    conceptRevision: { sourceRunId: source.id, variant: selected, instruction: instruction.trim(), requirementsDraft: draft },
+                    events: [{ at: new Date().toISOString(), message: 'Neue Varianten zur Verfeinerung eingeplant.' }],
+                };
+                await this.store.save(s);
+                await this.enqueue(s, 'concept');
                 return s;
             });
         }));

@@ -16,6 +16,8 @@ Status: implementierter Staging-Kandidat. Dieses Dokument konkretisiert und erse
 
 Bei der initialen Testplanung stammen freigegebene Anforderungstexte direkt aus dem Auftrag. Der Agent referenziert ihre IDs in den Testfällen. Wiederholt er einen freigegebenen Text in seiner JSON-Antwort, verwendet die Anwendung den gespeicherten Wortlaut. Die Zuordnung der Testfälle und die Abdeckung mit fachlichen Sollwerten werden weiterhin geprüft.
 
+Nach den drei Konzeptentwürfen erstellt der Worker einen bearbeitbaren Anforderungsvorschlag aus dem ursprünglichen Auftrag. `POST /api/projects/:id/factory/:run/refine-concept` legt für eine ausgewählte Variante und einen Änderungswunsch einen neuen Konzeptauftrag an. Die neue Runde enthält wieder drei Entwürfe. Der aktualisierte Anforderungsvorschlag berücksichtigt die bisherigen Änderungswünsche und den zuletzt bearbeiteten Entwurf der Anforderungsliste. Die Testplanung verwendet die ausdrücklich über `approve` bestätigte Liste. Bereits gespeicherte Konzeptaufträge ohne KI-Vorschlag können den bisherigen Auftragstext als Ausgangspunkt für die Liste verwenden.
+
 Für synthetische Testdatensätze erlaubt `profile` die Werte `valid` und `invalid`. Ohne Angabe gilt `valid`. Bei einem unbekannten Wert fordert der initiale Testplaner einmal eine korrigierte Antwort an und prüft anschließend den vollständigen Plan. Bleibt der Wert ungültig, nennt die Fehlermeldung die ID des Testdatensatzes.
 
 Ein Testfall kann mehrere Anforderungen prüfen. Beispiel (ein Datensatzprofil mit ID `orders-zero` muss vorhanden sein):

@@ -4,6 +4,10 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import Fastify from 'fastify';
+import { FactoryRoutes } from '../apps/api/factory-routes.ts';
+import { ProjectService } from '../packages/projects/service.ts';
+import type { ProjectRepository } from '../packages/database/repository.ts';
 import { WorkspaceService } from '../packages/workspace/workspace.ts';
 import { GitService } from '../packages/workspace/git.ts';
 import { RunStore } from '../packages/factory/store.ts';
@@ -26,8 +30,14 @@ class FakeModel implements JsonProvider {
         this.calls.push(task);
         this.inputs.push(_input);
         let out: unknown;
-        if (task.startsWith('Concept'))
-            out = { concepts: ['A', 'B', 'C'].map(title => ({ title, description: 'Kompakt', tradeoffs: 'Klein', prototype: `<h1>${title}</h1>` })) };
+        if (task.startsWith('Concept Requirements Agent')) {
+            const input = _input as { request: string; instructions?: string[] };
+            out = { requirements: [input.request, ...(input.instructions ?? [])] };
+        }
+        else if (task.startsWith('Concept Agent')) {
+            const round = (_input as { refinement?: { instructions: string[] } }).refinement?.instructions.length ?? 0;
+            out = { concepts: ['A', 'B', 'C'].map(title => ({ title, description: 'Kompakt', tradeoffs: 'Klein', prototype: `<h1>${title} / ${round}</h1>` })) };
+        }
         else if (task.startsWith('Unabhängiger Test Review'))
             out = { approved: true, findings: 'OK' };
         else if (task.startsWith('Unabhängiger Test Agent'))
@@ -79,12 +89,14 @@ test('Konzept-Agent korrigiert einen ungültigen Vorschlag einmal vor der Freiga
         const model: JsonProvider = {
             async generate<T>(task: string): Promise<T> {
                 tasks.push(task);
+                if (task.startsWith('Concept Requirements Agent'))
+                    return { requirements: ['Berechnung'] } as T;
                 return (task.includes('Validierungsfehler') && correct ? { concepts: valid } : invalid) as T;
             },
         };
         const engine = new FactoryEngine(store, workspace, model, new FakeRunner());
         await engine.execute(state, 'concept');
-        assert.equal(tasks.length, 2);
+        assert.equal(tasks.length, 3);
         assert.match(tasks[1], /^Concept Agent:.*Vorschlag 2 \/ tradeoffs/);
         assert.equal(state.status, 'concept_ready');
         assert.deepEqual(state.concepts, valid);
@@ -93,10 +105,80 @@ test('Konzept-Agent korrigiert einen ungültigen Vorschlag einmal vor der Freiga
         correct = false;
         const newRun = { ...state, id: randomUUID(), status: 'queued' as const, concepts: undefined };
         await assert.rejects(engine.execute(newRun, 'concept'), /Vorschlag 2 \/ tradeoffs.*JSON-String/);
-        assert.equal(tasks.length, 4);
+        assert.equal(tasks.length, 5);
         assert.equal(newRun.status, 'concepting');
         assert.equal(newRun.concepts, undefined);
     } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+test('Konzeptverfeinerung erhält frühere Entwürfe und bindet die Anforderungen erst bei Freigabe', async () => {
+    const { root, workspace, store, state } = await setup();
+    const app = Fastify();
+    try {
+        const repo: ProjectRepository = {
+            async find(owner, id) {
+                return id === state.projectId && owner === 'admin'
+                    ? { id, ownerId: owner, name: 'Test', mode: 'create', status: 'draft', requirements: state.request, originalHash: null, createdAt: '', updatedAt: '' }
+                    : null;
+            },
+            async withProjectLock(_id, work) { return work(); },
+            async list() { return []; },
+            async insert() {},
+            async updateRequirements() {},
+        };
+        const jobs: { run: string; kind: string }[] = [];
+        const queue = {
+            async active() { return jobs.length > 0; },
+            async enqueue(_project: string, run: string, kind: string) { jobs.push({ run, kind }); },
+        };
+        new FactoryRoutes(new ProjectService(repo, workspace), workspace, repo, store, queue, () => 'admin').register(app);
+        const model = new FakeModel();
+        const engine = new FactoryEngine(store, workspace, model, new FakeRunner());
+        const api = '/api/projects/' + state.projectId + '/factory/';
+        await engine.execute(state, 'concept');
+        assert.equal(state.proposedRequirements, 'Berechnung');
+        assert.equal(state.approvedRequirements, undefined);
+        const original = await store.load(state.projectId, state.id);
+
+        const refine = async (parent: RunState, selected: number, instruction: string, requirementsDraft?: string) => {
+            const response = await app.inject({ method: 'POST', url: api + parent.id + '/refine-concept', payload: { selected, instruction, requirementsDraft } });
+            assert.equal(response.statusCode, 200, response.body);
+            const child = response.json<RunState>();
+            assert.deepEqual(jobs.shift(), { run: child.id, kind: 'concept' });
+            assert.equal(child.status, 'queued');
+            assert.equal(child.approvedRequirements, undefined);
+            await engine.execute(child, 'concept');
+            assert.equal(child.concepts?.length, 3);
+            assert.equal(child.request, state.request);
+            return child;
+        };
+        const first = await refine(state, 1, 'Tabelle kompakt darstellen', 'Berechnung pro Sparkasse');
+        const second = await refine(first, 2, 'Summenzeile ergänzen');
+        assert.equal(first.proposedRequirements, 'Berechnung\nTabelle kompakt darstellen');
+        assert.equal(second.proposedRequirements, 'Berechnung\nTabelle kompakt darstellen\nSummenzeile ergänzen');
+        assert.deepEqual(await store.load(state.projectId, state.id), original);
+        const designs = model.inputs.filter((_, index) => model.calls[index].startsWith('Concept Agent'));
+        const refined = designs[1] as { refinement: { selected: unknown; requirementsDraft: string } };
+        assert.deepEqual(refined.refinement.selected, state.concepts?.[1]);
+        assert.equal(refined.refinement.requirementsDraft, 'Berechnung pro Sparkasse');
+        const latest = designs[2] as { refinement: { selected: unknown; instructions: string[] } };
+        assert.deepEqual(latest.refinement.selected, first.concepts?.[2]);
+        assert.deepEqual(latest.refinement.instructions, ['Tabelle kompakt darstellen', 'Summenzeile ergänzen']);
+
+        const approve = await app.inject({
+            method: 'POST', url: api + second.id + '/approve',
+            payload: { selected: 0, requirements: 'Summe je Sparkasse anzeigen', manualTestApproval: true },
+        });
+        assert.equal(approve.statusCode, 200, approve.body);
+        assert.deepEqual(jobs.shift(), { run: second.id, kind: 'develop' });
+        const approved = await store.load(state.projectId, second.id);
+        assert.deepEqual(approved.approvedRequirements, [{ id: 'R1', description: 'Summe je Sparkasse anzeigen' }]);
+        await engine.execute(approved, 'develop');
+        assert.equal(approved.status, 'test_plan_ready');
+        assert.equal(approved.functionalPlan?.requirements[0].description, 'Summe je Sparkasse anzeigen');
+    } finally {
+        await app.close();
         await rm(root, { recursive: true, force: true });
     }
 });

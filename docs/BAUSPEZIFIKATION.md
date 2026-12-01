@@ -11,7 +11,7 @@ AI App Factory ist eine geführte Entwicklungs-, Test-, Wissens- und Release-Pla
 **Verbindliche Produktanforderungen**
 
 - Geführte Neuentwicklung, Weiterentwicklung und reines Testen; Import von HTML und GitHub-/GitLab-Repositories, Wiederaufnahme gespeicherter Projekte.
-- Vor dem Bau drei unterschiedliche statische HTML/CSS-Entwürfe zum Vergleich und zur ausdrücklichen Auswahl vorlegen. Der ausgewählte Entwurf dient als Gestaltungsgrundlage für die Umsetzung der freigegebenen Anforderungen.
+- Vor dem Bau drei unterschiedliche statische HTML/CSS-Entwürfe zum Vergleich und zur ausdrücklichen Auswahl vorlegen. Dazu einen bearbeitbaren Anforderungsvorschlag aus dem ursprünglichen Auftrag erstellen. Der ausgewählte Entwurf kann mit einem Änderungswunsch beliebig oft als Basis für eine weitere Runde mit drei Entwürfen dienen. Vorherige Runden bleiben zugänglich, und der Anforderungsvorschlag berücksichtigt die aufeinanderfolgenden Änderungswünsche. Erst die gemeinsame Freigabe von Entwurf und bearbeiteter Anforderungsliste startet die fachliche Testplanung und legt die Grundlage für die Umsetzung fest.
 - Modulare Entwicklung, spezialisierte Agenten und Worker, definierte Schnittstellen, globale und projektspezifische `AGENTS.md`, kontrollierte Parallelität.
 - Automatische Definition, Generierung und tatsächliche Ausführung von Tests inklusive passender synthetischer Testdaten und unabhängiger Soll-Ergebnisse; Chrome und Firefox im Hintergrund; dauerhafte Ablage aller Nachweise.
 - Konfigurierbare Entwicklungszyklen, Korrekturaufträge, Pause, Fortsetzen, Abbruch, Kosten-/Zeit-/Tokenlimits; bei Nichterfolg letzte freigegebene Version erhalten.

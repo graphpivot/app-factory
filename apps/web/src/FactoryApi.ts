@@ -13,6 +13,9 @@ export class FactoryApi {
     runs() { return this.call<RunState[]>(); }
     start(request: string, cycles: number, mode?: string, testDepth='standard') { return this.call<RunState>('', { request, cycles, mode, testDepth }); }
     approve(id: string, selected: number, requirements: string, manualTestApproval: boolean) { return this.call('/' + id + '/approve', { selected, requirements, manualTestApproval }); }
+    refineConcept(id: string, selected: number, instruction: string, requirementsDraft?: string) {
+        return this.call<RunState>('/' + id + '/refine-concept', { selected, instruction, requirementsDraft });
+    }
     approveTests(id: string, hash: string) { return this.call('/' + id + '/approve-tests', { hash }); }
     reviseTests(id:string,hash:string,change:object){return this.call<RunState>('/'+id+'/revise-tests',{hash,...change});}
     release(id: string, version: string, notes: string) { return this.call('/' + id + '/release', { version, notes }); }

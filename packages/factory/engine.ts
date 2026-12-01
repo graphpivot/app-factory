@@ -17,6 +17,7 @@ import { RegressionCatalog } from '../testing/regression-catalog.ts';
 import { ExecutionPlanComposer } from '../testing/execution-plan.ts';
 import type { FunctionalPlan } from '../testing/functional-plan.ts';
 import { BoundedProvider } from '../providers/budget.ts';
+import { RequirementApproval } from './requirements.ts';
 export class FactoryEngine {
     private readonly store: RunStore;
     private readonly workspace: WorkspaceService;
@@ -32,10 +33,15 @@ export class FactoryEngine {
             throw new Error('Projektstand geändert. Neuen Auftrag anlegen.');
         if (kind === 'concept') {
             await this.store.event(s, 'concepting', 'KI erstellt Lösungsvarianten.');
-            s.concepts = await this.generateConcepts(await this.context(s));
-            for (const [i, c] of s.concepts.entries())
+            const context = await this.context(s);
+            const refinement = await this.conceptRefinement(s);
+            const variants = await this.generateConcepts({ ...context, refinement });
+            const proposedRequirements = await this.proposeRequirements(context, refinement);
+            for (const [i, c] of variants.entries())
                 await this.store.file(s, 'concept-' + i + '.html', c.prototype);
-            await this.store.file(s, 'concepts.json', JSON.stringify(s.concepts, null, 2));
+            await this.store.file(s, 'concepts.json', JSON.stringify(variants, null, 2));
+            s.concepts = variants;
+            s.proposedRequirements = proposedRequirements;
             await this.store.event(s, 'concept_ready', 'Konzepte zur Freigabe bereit.');
             return;
         }
@@ -46,8 +52,60 @@ export class FactoryEngine {
         if (kind.startsWith('revise-')) { await this.revise(s); return; }
         await this.develop(s);
     }
-    private async generateConcepts(context: Awaited<ReturnType<ContextManager['load']>>) {
-        const task = 'Concept Agent: Liefere genau drei fachlich und visuell unterschiedliche Konzepte zur Auswahl. Bestand erhalten. '
+    private async conceptRefinement(s: RunState) {
+        const revision = s.conceptRevision;
+        if (!revision)
+            return undefined;
+        const source = await this.store.load(s.projectId, revision.sourceRunId);
+        const selected = source.concepts?.[revision.variant];
+        if (source.base !== s.base || source.request !== s.request || !selected)
+            throw new Error('Basisentwurf für die Verfeinerung ist nicht verfügbar.');
+        const instructions = [revision.instruction];
+        const visited = new Set([s.id, source.id]);
+        let earlier = source.conceptRevision;
+        while (earlier) {
+            if (visited.has(earlier.sourceRunId))
+                throw new Error('Konzeptverlauf ist ungültig.');
+            instructions.push(earlier.instruction);
+            visited.add(earlier.sourceRunId);
+            earlier = (await this.store.load(s.projectId, earlier.sourceRunId)).conceptRevision;
+        }
+        return {
+            selected,
+            instructions: instructions.reverse(),
+            requirementsDraft: revision.requirementsDraft ?? source.proposedRequirements,
+        };
+    }
+    private async proposeRequirements(
+        context: Awaited<ReturnType<ContextManager['load']>>,
+        refinement: Awaited<ReturnType<FactoryEngine['conceptRefinement']>>,
+    ): Promise<string> {
+        const task = 'Concept Requirements Agent: Formuliere einen prüfbaren, bearbeitbaren Anforderungsvorschlag für die fachlichen Tests. '
+            + 'Nutze request als ursprünglichen Nutzerauftrag. Die Änderungswünsche in instructions ergänzen oder ersetzen ihn in zeitlicher Reihenfolge. '
+            + 'Berücksichtige requirementsDraft als bisherigen Vorschlag, erhalte unbetroffene Punkte und entferne Anforderungen, die der Nutzer ausdrücklich zurückgezogen hat. '
+            + 'Erfinde keine Funktionen oder Sollwerte und übernimm keine bloßen Gestaltungsideen aus dem Prototyp als Pflicht. '
+            + 'Antwort: {"requirements":["Eine konkrete Anforderung pro Eintrag"]}. 1–50 nichtleere Strings ohne Zeilenumbrüche, je höchstens 4000 Zeichen.';
+        const input = {
+            request: context.request,
+            instructions: refinement?.instructions,
+            requirementsDraft: refinement?.requirementsDraft,
+            referenceDesign: refinement?.selected,
+        };
+        const validator = new RequirementApproval();
+        const result = await this.ai.generate(task, input);
+        try {
+            return validator.fromProposal(result);
+        } catch (error) {
+            if (!(error instanceof InvalidAgentOutput))
+                throw error;
+            return validator.fromProposal(await this.ai.generate(`${task} Korrigiere das Format. ${error.message}`, input));
+        }
+    }
+    private async generateConcepts(context: Awaited<ReturnType<ContextManager['load']>> & { refinement?: Awaited<ReturnType<FactoryEngine['conceptRefinement']>> }) {
+        const task = 'Concept Agent: Liefere genau drei unterschiedliche Konzepte zur Auswahl. Bestand erhalten. '
+            + 'Wenn refinement vorliegt, verwende refinement.selected.prototype als gemeinsame Basis aller drei Alternativen. '
+            + 'Setze die Änderungswünsche in refinement.instructions in zeitlicher Reihenfolge um. Bewahre nicht betroffene Gestaltung und Funktionen. '
+            + 'Variiere, wie die neuen Wünsche gelöst werden, und berücksichtige refinement.requirementsDraft. '
             + 'Antworte mit einem JSON-Objekt mit dem Array concepts, das genau drei Objekte enthält. Form eines Objekts: {"title":"Titel","description":"Beschreibung","tradeoffs":"Vor- und Nachteile als Fließtext","prototype":"<!doctype html><html><head><style>body{font-family:system-ui}</style></head><body><h1>Prototyp</h1></body></html>"}. '
             + 'Alle vier Felder sind Pflichtfelder und nichtleere JSON-Strings, auch tradeoffs. Keine Arrays oder Objekte in diesen Feldern. '
             + 'Maximale Zeichenlängen: title 100, description und tradeoffs je 4000, prototype 150000. '

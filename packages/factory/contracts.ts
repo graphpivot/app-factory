@@ -94,6 +94,13 @@ export interface RunState {
     mode: 'create' | 'modify' | 'test';
     maxCycles: number;
     concepts?: Concept[];
+    proposedRequirements?: string;
+    conceptRevision?: {
+        sourceRunId: string;
+        variant: number;
+        instruction: string;
+        requirementsDraft?: string;
+    };
     approvedRequirements?: TestPlan['requirements'];
     evidenceSeal?: string;
     jobKind?: string;
