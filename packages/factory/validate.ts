@@ -1,9 +1,14 @@
 import { DataValidator } from '../testing/data-validator.ts';
-import type { Field } from './contracts.ts';
+import type { Dataset, Field } from './contracts.ts';
 import type { Concept, TestPlan, Source, Knowledge, TestReport } from './contracts.ts';
 export class InvalidAgentOutput extends Error {
     constructor(detail: string) {
         super('Ungültiger Agentenoutput: ' + detail);
+    }
+}
+export class InvalidFixtureProfile extends InvalidAgentOutput {
+    constructor(id: string) {
+        super(`Testdatensatz ${id}: profile muss "valid" oder "invalid" sein. Für gültige Daten darf es fehlen.`);
     }
 }
 const fail = (s: string): never => { throw new InvalidAgentOutput(s); };
@@ -63,9 +68,13 @@ function staticPrototype(html: string, field: string): string {
         return fail(`${field} darf keine Eventhandler, JavaScript-URLs, CSS-Imports oder CSS-URL-Ressourcen enthalten.`);
     return html;
 }
-export function validateDatasets(value: unknown): import('./contracts.ts').Dataset[] {
-    const datasets = array(value, 0, 100).map(x => {
+export function validateDatasets(value: unknown): Dataset[] {
+    const datasets = array(value, 0, 100).map<Dataset>(x => {
         const d = record(x);
+        const id = identifier(d.id);
+        const profile = d.profile === undefined ? 'valid' : d.profile;
+        if (profile !== 'valid' && profile !== 'invalid')
+            throw new InvalidFixtureProfile(id);
         const count = Number(d.count), seed = Number(d.seed);
         if (!Number.isSafeInteger(count) || count < 0 || count > 10000 || !Number.isSafeInteger(seed))
             fail('Dataset count/seed');
@@ -99,11 +108,10 @@ export function validateDatasets(value: unknown): import('./contracts.ts').Datas
         });
         unique(fields.map(f => f.name));
         const rows = d.rows === undefined ? undefined : array(d.rows, 0, 1000).map(record);
-        const profile: 'valid' | 'invalid' = d.profile === undefined || d.profile === 'valid' ? 'valid' : d.profile === 'invalid' ? 'invalid' : fail('Fixture-Profil');
         const expectedErrors = d.expectedErrors === undefined ? undefined : array(d.expectedErrors, 1, 100).map(e => text(e, 100));
         if (rows && rows.length !== count)
             fail('Fixture count stimmt nicht mit rows überein');
-        return { id: identifier(d.id), seed, count, fields, rows, profile, expectedErrors, ...(d.origin==='manual'||d.origin==='imported'||d.origin==='ai'?{origin:d.origin as 'ai'|'manual'|'imported'}:{}) };
+        return { id, seed, count, fields, rows, profile, expectedErrors, ...(d.origin==='manual'||d.origin==='imported'||d.origin==='ai'?{origin:d.origin as 'ai'|'manual'|'imported'}:{}) };
     });
     unique(datasets.map(d => d.id));
     for (const [i, d] of datasets.entries())

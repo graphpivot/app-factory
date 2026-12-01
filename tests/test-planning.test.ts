@@ -45,6 +45,32 @@ test('Testplanung übernimmt freigegebene Texte aus der Anwendung und prüft Sol
     assert.deepEqual(validator.gaps(result), ['R2']);
     await assert.rejects(planner.create({}, approved), /Anforderungen ohne passenden Sollwert: R2/);
 });
+test('Testplaner korrigiert ein unbekanntes Fixture-Profil höchstens einmal', async () => {
+    const dataset = { id: 'kpi-werte', seed: 1, count: 1, fields: [{ name: 'menge', type: 'integer' }] };
+    const broken = { ...raw, datasets: [{ ...dataset, profile: 'Grenzfall' }] };
+    const valid = { ...raw, datasets: [{ ...dataset, profile: 'valid' }] };
+    let attempts = 0;
+    let repair = true;
+    const ai: JsonProvider = {
+        async generate<T>(task: string, input: unknown): Promise<T> {
+            attempts++;
+            assert.match(task, /datasets\[\]\.profile.*"valid".*"invalid"/);
+            if (task.includes('Validierungsfehler:')) {
+                assert.match(task, /Testdatensatz kpi-werte/);
+                assert.deepEqual((input as { draftToCorrect: unknown }).draftToCorrect, broken);
+                return (repair ? valid : broken) as T;
+            }
+            return broken as T;
+        },
+    };
+    const planner = new TestPlanner(ai);
+    const result = await planner.create({}, requirements, 'standard', true);
+    assert.equal(result.datasets[0].profile, 'valid');
+    assert.equal(attempts, 2);
+    repair = false;
+    await assert.rejects(planner.create({}, requirements, 'standard', true), /Testdatensatz kpi-werte: profile muss/);
+    assert.equal(attempts, 4);
+});
 test('Fachliche Planung lehnt CSS/HTML-Selektoren ab',()=>{const p=structuredClone(raw);p.cases[0].steps[0].target='#total';assert.throws(()=>validator.validate(p,requirements,'standard'),/fachliches Ziel/i);const q=structuredClone(raw);Object.assign(q.cases[0].steps[0],{selector:'#total'});assert.throws(()=>validator.validate(q,requirements,'standard'),/Selektoren/);});
 test('Nur technische Zuordnung wird kompiliert; Sollwerte und Daten bleiben erhalten',()=>{const p=make();const compiled=new UiContractManager().compile(p,bindings());assert.equal(compiled.cases[0].steps[0].expected,'42');assert.equal(compiled.cases[1].steps[0].expected,'0');assert.equal(compiled.cases[0].steps[0].selector,'#total');assert.deepEqual(compiled.cases[0].requirements,['R1','R2']);assert.throws(()=>new UiContractManager().compile(p,bindings().slice(1)),/unvollständig/);});
 test('Geänderte UI-Zuordnung braucht eine Begründung',async()=>{const ai:JsonProvider={async generate<T>(){return {bindings:[{caseId:'T1',index:0,selector:'#new'},{caseId:'T2',index:0,selector:'#total'}]} as T;}};await assert.rejects(new UiContractManager().discover(ai,make(),'<span id="new">42</span>',bindings()));});

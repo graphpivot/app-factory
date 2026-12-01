@@ -1,9 +1,9 @@
 import type { JsonProvider, TestPlan } from '../factory/contracts.ts';
 import { readFile } from 'node:fs/promises';
-import { record } from '../factory/validate.ts';
+import { InvalidFixtureProfile, record } from '../factory/validate.ts';
 import { FunctionalPlanValidator, standardRequirements, type FunctionalPlan, type TestDepth } from './functional-plan.ts';
 
-const format = `JSON {requirements:[{id,description}],datasets:[{id,seed,count,fields:[{name,type,min?,max?,values?,unique?,reference?:{dataset,field}}],rows?,profile?,expectedErrors?}],cases:[{id,requirements:[IDs],title,category,viewport,steps:[{action,target?,value?,dataset?,expected?,args?}]}],exclusions:[{category,reason}]}. Schritte click,fill,select,upload,text,value,visible,reload,download,overflow,call,healthy. target ist eine verständliche stabile fachliche Referenz, niemals HTML-ID, CSS-Selektor oder Playwright-Code. Kein target für reload,overflow,healthy. text/value/download: exakter Sollwert als String; call: fachlicher Funktionsname als target, args JSON-Array, expected JSON-String. upload dataset und optional Dateiname .json/.csv/.xlsx. Fachliche Sollwerte unabhängig berechnen. Dataset-Feldtypen string/integer/number/boolean/date; explizite rows für konkrete Fälle; invalid mit expectedErrors und passendem Test. Mehrere Fälle je Anforderung, mehrere Anforderungen je Fall. Zusätzliche Qualitätsanforderungen mit Q_ ID. G_START/G_LAYOUT werden automatisch ergänzt. Allgemeine Navigation, Formulare, Fehlerbehandlung, Datenerhalt, Browser, Offline, Barrierefreiheit, Performance, Sicherheit auf Anwendbarkeit prüfen; nicht prüfbare oder unpassende Kriterien begründen. Keine erfundenen Funktionen.`;
+const format = `JSON {requirements:[{id,description}],datasets:[{id,seed,count,fields:[{name,type,min?,max?,values?,unique?,reference?:{dataset,field}}],rows?,profile?,expectedErrors?}],cases:[{id,requirements:[IDs],title,category,viewport,steps:[{action,target?,value?,dataset?,expected?,args?}]}],exclusions:[{category,reason}]}. Schritte click,fill,select,upload,text,value,visible,reload,download,overflow,call,healthy. target ist eine verständliche stabile fachliche Referenz, niemals HTML-ID, CSS-Selektor oder Playwright-Code. Kein target für reload,overflow,healthy. text/value/download: exakter Sollwert als String; call: fachlicher Funktionsname als target, args JSON-Array, expected JSON-String. upload dataset und optional Dateiname .json/.csv/.xlsx. Fachliche Sollwerte unabhängig berechnen. Dataset-Feldtypen string/integer/number/boolean/date; explizite rows für konkrete Fälle; datasets[].profile ist ausschließlich "valid" (oder weglassen) für gültige Daten bzw. "invalid" für absichtlich ungültige Daten. Keine Namen von Qualitätsprofilen wie Testkategorien in diesem Feld. Bei "invalid" sind explizite rows, erwartete Fehlercodes als expectedErrors (z. B. "menge:type") und ein Test mit anschließendem fachlichem Sollwert erforderlich. Mehrere Fälle je Anforderung, mehrere Anforderungen je Fall. Zusätzliche Qualitätsanforderungen mit Q_ ID. G_START/G_LAYOUT werden automatisch ergänzt. Allgemeine Navigation, Formulare, Fehlerbehandlung, Datenerhalt, Browser, Offline, Barrierefreiheit, Performance, Sicherheit auf Anwendbarkeit prüfen; nicht prüfbare oder unpassende Kriterien begründen. Keine erfundenen Funktionen.`;
 export class TestPlanner {
     private readonly ai: JsonProvider;
     constructor(ai: JsonProvider) { this.ai = ai; }
@@ -12,11 +12,25 @@ export class TestPlanner {
         const requirementInstructions = approved.length
             ? ' Verwende approvedRequirements als verbindliche Grundlage. Referenziere die vorhandenen IDs in cases[].requirements. Schreibe diese Anforderungen nicht erneut in requirements. Führe dort nur zusätzliche Qualitätsanforderungen auf.'
             : ' Wenn approvedRequirements leer ist, leite fachliche Anforderungen aus dem bereitgestellten Kontext ab und führe sie in requirements auf.';
-        const generated = record(await this.ai.generate(
-            'Unabhängiger Test Agent: Plane fachliche Tests vor dem Bau. ' + format + requirementInstructions
-            + ' Verwende die bereitgestellten Qualitätsprofile; gib für nicht abgedeckte Bereiche eine Begründung in exclusions an. Testtiefe beeinflusst Umfang, nie Pflichtprüfungen.',
-            { context: ctx, approvedRequirements: approved, depth, profiles },
-        ));
+        const task = 'Unabhängiger Test Agent: Plane fachliche Tests vor dem Bau. ' + format + requirementInstructions
+            + ' Verwende die bereitgestellten Qualitätsprofile; gib für nicht abgedeckte Bereiche eine Begründung in exclusions an. Testtiefe beeinflusst Umfang, nie Pflichtprüfungen.';
+        const input = { context: ctx, approvedRequirements: approved, depth, profiles };
+        const generated = await this.ai.generate(task, input);
+        let plan: FunctionalPlan;
+        try {
+            plan = this.validateGenerated(generated, approved, depth, draft);
+        } catch (error) {
+            if (!(error instanceof InvalidFixtureProfile))
+                throw error;
+            const correction = task + ' Korrigiere das Fixture-Profil im Entwurf draftToCorrect und liefere erneut den vollständigen JSON-Testplan. '
+                + 'Erhalte die Bedeutung der Testdaten und die fachlichen Sollwerte. Validierungsfehler: ' + error.message;
+            plan = this.validateGenerated(await this.ai.generate(correction, { ...input, draftToCorrect: generated }), approved, depth, draft);
+        }
+        if(!draft) await this.review(ctx,plan);
+        return plan;
+    }
+    private validateGenerated(raw: unknown, approved: TestPlan['requirements'], depth: TestDepth, draft: boolean): FunctionalPlan {
+        const generated = record(raw);
         // The model may echo an approved ID. Use the approved value before validating the generated plan.
         const fixed = new Map([...approved, ...standardRequirements].map(requirement => [requirement.id, requirement]));
         const requirements = Array.isArray(generated.requirements)
@@ -25,9 +39,7 @@ export class TestPlanner {
                 return typeof requirement.id === 'string' ? fixed.get(requirement.id) ?? requirement : requirement;
             })
             : generated.requirements;
-        const plan = new FunctionalPlanValidator().validate({ ...generated, requirements }, approved, depth, !draft);
-        if(!draft) await this.review(ctx,plan);
-        return plan;
+        return new FunctionalPlanValidator().validate({ ...generated, requirements }, approved, depth, !draft);
     }
     async review(ctx:unknown, plan:FunctionalPlan) {
         const review=record(await this.ai.generate('Unabhängiger Test Review Agent: Prüfe fachliche Aussagekraft, positive/negative Szenarien, Datenbeziehungen, allgemeine Qualität, Sollwerte und begründete Ausschlüsse. JSON {approved:boolean,findings:string}.', {context:ctx,plan}));

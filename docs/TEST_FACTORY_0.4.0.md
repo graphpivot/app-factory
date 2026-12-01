@@ -16,6 +16,8 @@ Status: implementierter Staging-Kandidat. Dieses Dokument konkretisiert und erse
 
 Bei der initialen Testplanung stammen freigegebene Anforderungstexte direkt aus dem Auftrag. Der Agent referenziert ihre IDs in den Testfällen. Wiederholt er einen freigegebenen Text in seiner JSON-Antwort, verwendet die Anwendung den gespeicherten Wortlaut. Die Zuordnung der Testfälle und die Abdeckung mit fachlichen Sollwerten werden weiterhin geprüft.
 
+Für synthetische Testdatensätze erlaubt `profile` die Werte `valid` und `invalid`. Ohne Angabe gilt `valid`. Bei einem unbekannten Wert fordert der initiale Testplaner einmal eine korrigierte Antwort an und prüft anschließend den vollständigen Plan. Bleibt der Wert ungültig, nennt die Fehlermeldung die ID des Testdatensatzes.
+
 Ein Testfall kann mehrere Anforderungen prüfen. Beispiel (ein Datensatzprofil mit ID `orders-zero` muss vorhanden sein):
 
 ```json
