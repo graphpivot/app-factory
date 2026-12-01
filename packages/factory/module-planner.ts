@@ -56,4 +56,3 @@ export class ModulePlanner {
         return { html: architecture.html, css: architecture.css, modules: architecture.tasks.map(t => completed.get(t.name)!) };
     }
 }
-

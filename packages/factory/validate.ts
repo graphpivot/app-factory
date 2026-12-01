@@ -1,6 +1,3 @@
-
-    
-  
 import { DataValidator } from '../testing/data-validator.ts';
 import type { Field } from './contracts.ts';
 import type { Concept, TestPlan, Source, Knowledge, TestReport } from './contracts.ts';
@@ -97,4 +94,82 @@ export function validateDatasets(value: unknown): import('./contracts.ts').Datas
             if (z.reference !== undefined) {
                 const ref = record(z.reference);
                 field.reference = { dataset: identifier(ref.dataset), field: identifier(ref.field) };
-
+            }
+            return field;
+        });
+        unique(fields.map(f => f.name));
+        const rows = d.rows === undefined ? undefined : array(d.rows, 0, 1000).map(record);
+        const profile: 'valid' | 'invalid' = d.profile === undefined || d.profile === 'valid' ? 'valid' : d.profile === 'invalid' ? 'invalid' : fail('Fixture-Profil');
+        const expectedErrors = d.expectedErrors === undefined ? undefined : array(d.expectedErrors, 1, 100).map(e => text(e, 100));
+        if (rows && rows.length !== count)
+            fail('Fixture count stimmt nicht mit rows überein');
+        return { id: identifier(d.id), seed, count, fields, rows, profile, expectedErrors, ...(d.origin==='manual'||d.origin==='imported'||d.origin==='ai'?{origin:d.origin as 'ai'|'manual'|'imported'}:{}) };
+    });
+    unique(datasets.map(d => d.id));
+    for (const [i, d] of datasets.entries())
+        for (const f of d.fields)
+            if (f.reference) {
+                const ref = datasets.slice(0, i).find(x => x.id === f.reference!.dataset);
+                if (!ref || !ref.fields.some(x => x.name === f.reference!.field && x.type === f.type))
+                    fail('Referenzfeld muss in einem vorherigen Dataset mit gleichem Typ definiert sein');
+            }
+    return datasets;
+}
+export function caseRequirements(c: {requirement?: string; requirements?: string[]}): string[] { return c.requirements ?? (c.requirement ? [c.requirement] : []); }
+export function testPlan(v: unknown): TestPlan {
+    const o = record(v);
+    const requirements = array(o.requirements, 1, 250).map(x => { const r = record(x); return { id: identifier(r.id), description: text(r.description, 4000) }; });
+    unique(requirements.map(x => x.id));
+    const datasets = validateDatasets(o.datasets);
+    const cases = array(o.cases, 1, 160).map(x => {
+        const c = record(x);
+        const refs = c.requirements === undefined ? [identifier(c.requirement)] : array(c.requirements, 1, 50).map(identifier);
+        unique(refs);
+        if (!refs.length || refs.some(id => !requirements.some(r => r.id === id)))
+            fail('Anforderung fehlt');
+        const steps = array(c.steps, 1, 25).map(y => validateStep(y, datasets));
+        if (!steps.some(s => ['text', 'value', 'visible', 'download', 'overflow', 'call', 'healthy'].includes(s.action)))
+            fail('Test ohne Assertion');
+        const origin = ['ai','manual','imported','standard','regression'].includes(String(c.origin)) ? c.origin as import('../testing/functional-plan.ts').FunctionalCase['origin'] : undefined;
+        const logicalTargets = c.logicalTargets===undefined ? undefined : array(c.logicalTargets,steps.length,steps.length).map(t=>t===null?null:text(t,300));
+        return { id: identifier(c.id), ...(origin?{origin}:{}), ...(logicalTargets?{logicalTargets}:{}), ...(c.requirements === undefined ? {requirement: refs[0]} : {requirements: refs}), title: text(c.title, 200), viewport: c.viewport === 'mobile' ? 'mobile' : 'desktop', steps };
+    });
+    unique(cases.map(c => c.id));
+    for (const d of datasets.filter(d => d.profile === 'invalid'))
+        if (!cases.some(c => c.steps.some((step, i) => step.action === 'upload' && step.dataset === d.id && c.steps.slice(i + 1).some(s => ['text', 'value', 'download', 'call'].includes(s.action)))))
+            fail('Ungültiges Dataset benötigt einen Test mit anschließendem Sollwert: ' + d.id);
+    if (requirements.some(r => !cases.some(c => caseRequirements(c).includes(r.id) && c.steps.some(s => ['text', 'value', 'download', 'call', ...(/(?:^|_)(G|Q)_/.test(r.id) ? ['healthy','overflow','visible'] : [])].includes(s.action)))))
+        fail('Anforderung ohne Test');
+    return { requirements, datasets, cases } as TestPlan;
+}
+export function validateStep(y: unknown, datasets: Pick<import('./contracts.ts').Dataset,'id'>[]): import('./contracts.ts').Step {
+    const s = record(y);
+    const action = text(s.action, 20);
+    if (!['click', 'fill', 'select', 'upload', 'text', 'value', 'visible', 'reload', 'download', 'overflow', 'call', 'healthy'].includes(action))
+        fail('Aktion');
+    const locator = s.locator === undefined ? undefined : validateLocator(s.locator);
+    const selector = ['reload', 'overflow', 'healthy'].includes(action) || locator ? undefined : text(s.selector, 500);
+    if (locator && ['reload','overflow','healthy','call'].includes(action)) fail('Locator nicht zulässig');
+    const val = s.value === undefined ? undefined : (typeof s.value === 'string' && s.value.length <= 10000 ? s.value : fail('Eingabe'));
+    const expected = s.expected === undefined ? undefined : (typeof s.expected === 'string' && s.expected.length <= 100000 ? s.expected : fail('Sollwert'));
+    const dataset = s.dataset === undefined ? undefined : identifier(s.dataset);
+    if (action === 'upload' && (!dataset || !datasets.some(d => d.id === dataset)))
+        fail('Fixture fehlt');
+    if (['text', 'value', 'download', 'call'].includes(action) && expected === undefined)
+        fail('Sollwert fehlt');
+    if (['fill', 'select'].includes(action) && val === undefined)
+        fail('Eingabe fehlt');
+    if (action==='call' && expected!==undefined) { try { JSON.parse(expected); } catch { fail('Funktionssollwert muss JSON sein'); } }
+    if (action === 'call' && (!selector || !/^([A-Za-z_$][\w$]*\.)*[A-Za-z_$][\w$]*$/.test(selector) || !Array.isArray(s.args) || s.args.length > 10))
+        fail('Funktionsaufruf');
+    return { action: action as import('./contracts.ts').Step['action'], selector, ...(locator ? {locator} : {}), value: val, expected, dataset, args: action === 'call' ? s.args as unknown[] : undefined };
+}
+export function validateLocator(v: unknown): NonNullable<import('./contracts.ts').Step['locator']> {
+    const o = record(v), name = text(o.name, 300);
+    if (o.kind === 'role') { const role = text(o.role, 50); if (!/^[a-z]+$/.test(role)) fail('Rolle'); return {kind:'role', name, role}; }
+    if (o.kind === 'label' || o.kind === 'testid') return {kind:o.kind, name};
+    return fail('Locator');
+}
+export function source(v: unknown): Source { const o = record(v); const modules = array(o.modules, 0, 30).map(x => { const m = record(x); return { name: identifier(m.name), code: text(m.code, 200000) }; }); unique(modules.map(x => x.name)); return { html: text(o.html, 1500000), css: typeof o.css === 'string' && o.css.length < 200000 ? o.css : fail('CSS'), modules, imported: o.imported === true }; }
+export function knowledge(v: unknown): Knowledge { const o = record(v); return Object.fromEntries(['APPLICATION_BEHAVIOR', 'FUNCTIONAL_SPEC', 'DATA_MODEL', 'BUSINESS_RULES', 'ARCHITECTURE', 'DESIGN', 'KNOWN_ISSUES'].map(k => [k, text(o[k], 30000)])) as unknown as Knowledge; }
+export function passed(report: TestReport, plan: TestPlan, hash: string): boolean { return report.artifactHash === hash && Object.keys(report.browsers).length === 2 && ['chrome', 'firefox'].every(b => typeof report.browsers[b] === 'string' && report.browsers[b].length > 0 && plan.cases.every(c => report.results.filter(r => r.browser === b && r.id === c.id && r.status === 'passed').length === 1)) && report.results.length === plan.cases.length * 2; }

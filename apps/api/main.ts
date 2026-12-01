@@ -18,11 +18,14 @@ import { DomainError } from '../../packages/domain/project.ts';
 const config = new Config();
 const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 10, connectionTimeoutMillis: 5000 });
 const app = Fastify({ logger: { redact: ['req.headers.cookie', 'req.headers.authorization'] }, bodyLimit: 12 * 1024 * 1024, trustProxy: process.env.TRUSTED_PROXY_CIDRS?.split(',').map(s => s.trim()).filter(Boolean) || false });
-const previewSource = process.env.PREVIEW_ORIGIN ? new URL(process.env.PREVIEW_ORIGIN).origin : "'none'";
-if (previewSource !== "'none'" && (previewSource === config.origin || !previewSource.startsWith('https://') || !process.env.PREVIEW_SECRET || process.env.PREVIEW_SECRET.length < 32))
-    throw Error('Preview benötigt separate HTTPS-Site und PREVIEW_SECRET (mindestens 32 Zeichen).');
-if (process.env.PREVIEW_ORIGIN)
-    assertSeparatePreview(config.origin, process.env.PREVIEW_ORIGIN);
+const previewOrigin = process.env.PREVIEW_ORIGIN;
+if (previewOrigin) {
+    assertSeparatePreview(config.origin, previewOrigin);
+    const previewSecret = process.env.PREVIEW_SECRET;
+    if (!previewSecret || previewSecret.length < 32 || previewSecret.startsWith('CHANGE_ME'))
+        throw new Error('PREVIEW_SECRET benötigt mindestens 32 Zeichen und darf kein Platzhalter sein.');
+}
+const previewSource = previewOrigin ? new URL(previewOrigin).origin : "'none'";
 app.addHook('onRequest', async (_req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff').header('Referrer-Policy', 'no-referrer').header('X-Frame-Options', 'DENY').header('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src ${previewSource}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
 });
@@ -37,14 +40,19 @@ app.setErrorHandler((error, req, reply) => {
     reply.code(status).send({ error: status === 500 ? 'Interner Fehler. Projektstand prüfen.' : error instanceof DomainError ? error.message : 'Ungültige Anfrage.' });
 });
 app.get('/health/live', async () => ({ ok: true }));
-app.get('/health/ready', async (_req, reply) => {
+app.get('/health/ready', async (req, reply) => {
+    let dependency = 'Datenbanktabelle projects';
     try {
         await pool.query('SELECT id FROM projects LIMIT 1');
+        dependency = 'Datenbanktabelle factory_jobs';
         await pool.query('SELECT id FROM factory_jobs LIMIT 1');
-        await access(config.dataDir, constants.R_OK | constants.W_OK);
+        dependency = 'Projektvolume DATA_DIR';
+        await access(config.dataDir, constants.R_OK | constants.W_OK | constants.X_OK);
         return { ok: true };
     }
-    catch {
+    catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        req.log.warn({ dependency, code }, 'API readiness check failed');
         return reply.code(503).send({ ok: false });
     }
 });

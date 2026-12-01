@@ -32,7 +32,11 @@ if ! docker network inspect dokploy-network >/dev/null 2>&1; then
   created_network=yes
 fi
 compose config --quiet
-compose up -d --build
+if ! compose up -d --build; then
+  compose ps -a
+  compose logs --no-color --tail=50 postgres migrate api worker preview
+  exit 1
+fi
 compose ps -a
 # Migration exited 0; long-running services must report healthy.
 for service in postgres api worker preview; do

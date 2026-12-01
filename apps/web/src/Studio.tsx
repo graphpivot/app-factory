@@ -1,6 +1,3 @@
-
-    
-  
 import { useEffect, useMemo, useState } from 'react';
 import type { Detail } from './api.ts';
 import type { RunState } from '../../../packages/factory/contracts.ts';
@@ -81,4 +78,3 @@ export function Studio({ project, onBack, onSave, busy }: {
                 }}>Wiederherstellung vorbereiten</button></details>}<TestDetails run={run} api={api}/>{['review', 'released', 'test_complete'].includes(run.status) && <KnowledgeDetails key={run.id} run={run} api={api}/>}<RemotePanel key={run.id} run={run} api={api}/></>}
     {runs.length > 0 && <details className="panel"><summary>Aufträge und Versionen</summary>{runs.map(r => <button key={r.id} className="projectrow" onClick={() => { setSelected(r.id); setPreview(''); setVariant(undefined); }}><span>{r.version ? 'v' + r.version : names[r.status] ?? r.status}<small>{new Date(r.events[0].at).toLocaleString()}</small></span><span>→</span></button>)}</details>}{project.originalHash && <p><a href={'/api/projects/' + project.id + '/original'} download>Gesicherte Originaldatei herunterladen</a></p>}</section>;
 }
-

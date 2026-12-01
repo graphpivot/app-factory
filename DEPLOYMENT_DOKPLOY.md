@@ -2,6 +2,15 @@
 
 **Staging-Kandidat.** Diese Version verwendet eine einzige `docker-compose.yml` im Repository-Root. Dokploy verwaltet Domains und TLS; die Anwendung startet API/React, Worker, PostgreSQL, Migration und Preview. Der isolierte Browser-Runner bleibt separat. Die Konfiguration ist statisch geprüft; ein erfolgreicher GitHub-/Dokploy-Live-Test steht noch aus.
 
+## API-Start scheitert an der Preview-Domain
+
+Bei `Preview benötigt eine unabhängige HTTPS-Domain` oder `PREVIEW_ORIGIN und APP_ORIGIN brauchen getrennte HTTPS-Sites` beendet sich die API beim Start. Die Meldung `condition "service_healthy" of service "api" not met` bei `preview` folgt daraus.
+
+1. Verwende für die Preview eine zweite Domain unter deiner Kontrolle. `factory.example.com` und `preview.example.com` teilen dieselbe Site. Mit `factory.example.com` und `preview.example.net` greift die beabsichtigte Trennung. Ersetze die Beispieldomains durch deine echten Domains.
+2. Setze in **Environment** `PREVIEW_ORIGIN=https://<preview-domain>` ohne Pfad, Parameter oder Zugangsdaten. `APP_ORIGIN` enthält die HTTPS-Adresse des Studios. Richte den DNS-Eintrag für die Preview-Domain auf Dokploy ein.
+3. Ordne unter **Domains** die Preview-Domain dem Dienst `preview` mit Port `3001` und HTTPS zu. Die Studio-Domain zeigt auf `api:3000`. Speichere die Änderungen und starte ein Redeploy im bestehenden Compose-Projekt.
+4. Rufe auf beiden Domains `/health/ready` auf. Beide Antworten sollen HTTP 200 und `{"ok":true}` liefern. Bei erneutem Fehler zuerst die API-Containerlogs prüfen. Läuft die API mit Readiness-Status 503, nennen die API-Logs den fehlgeschlagenen DB- oder Volumetest.
+
 ## 1. Repository vorbereiten (kein GitHub-Workflow und keine lokale npm-Installation erforderlich)
 
 1. Lege ein **privates GitHub-Repository** für die Plattform an, z. B. `ai-app-factory`.
@@ -14,7 +23,7 @@
 
 ### Reproduzierbarkeit und optionaler Integrationstest
 
-Für die erste Staging-Installation ist `REQUIRE_LOCKFILE=0` (Default) vorgesehen. Ohne eingechecktes Lockfile können spätere Builds unterschiedliche indirekte Versionen auflösen. Vor Produktion ein geprüftes Lockfile committen und in Dokploy `REQUIRE_LOCKFILE=1` setzen. Dieser Build-Parameter wird an alle vier App-Image-Builds weitergereicht und stoppt einen Build ohne Lockfile.
+Das korrigierte ZIP enthält `package-lock.json`. Übernimm die Datei zusammen mit `package.json` in denselben Git-Commit und setze in Dokploy `REQUIRE_LOCKFILE=1`. Dieser Build-Parameter wird an alle vier App-Image-Builds weitergereicht und stoppt einen Build ohne Lockfile. `REQUIRE_LOCKFILE=0` erlaubt die erstmalige Auflösung für einen Staging-Checkout ohne Lockfile.
 
 Optional: GitHub → Actions → **Verify platform (optional)** → Run workflow. Der Workflow läuft außerdem bei Pull Requests, führt Build und Node-Tests sowie einen Wegwerf-Compose-Smoke mit PostgreSQL, Migration, Worker, Preview, Login und Projektanlage aus. Er veröffentlicht bei Erfolg das Artefakt `verified-package-lock`, erzeugt jedoch keinen Branch und löst kein Deployment aus. Das Lockfile zum geprüften Quellstand committen, prüfen und erneut im strikten Modus bauen. Alternativ lokal mit Node.js 26 und Docker:
 
@@ -63,7 +72,7 @@ AI_API_KEY=
 AI_MODEL=
 RUNNER_URL=
 RUNNER_TOKEN=
-REQUIRE_LOCKFILE=0
+REQUIRE_LOCKFILE=1
 ```
 
 APP_ORIGIN und PREVIEW_ORIGIN exakt an die HTTPS-Domains aus Abschnitt 4 anpassen, ohne Pfad. Die Vorschau braucht eine unabhängige registrierbare Domain (nicht `preview.example.com`, wenn `factory.example.com` genutzt wird). Die konservative Prüfung im Code vergleicht die letzten beiden Domainlabels; `example.com`/`example.net` sind Platzhalter, keine echten Domains für deine Installation.
@@ -150,4 +159,4 @@ Named Volumes `postgres_data` und `project_data` bleiben gleich benannt. Postgre
 - https://docs.dokploy.com/docs/core/networks
 - https://dokploy.com/blog/v0-30-0-networks-management-dns-and-vault-providers-concurrent-builds-and-env-encryption
 
-Stand der lokalen Prüfung V0.4.2: 54 Node.js-Tests bestanden (einschließlich fünf neuer Tests zur Lockfile-Logik mit npm-Testdouble); YAML, Shell-Syntax und statische Service-/Netzwerk-/Volume-/Build-Parameter-Prüfungen erfolgreich. Docker und npm-Registry nicht verfügbar; vollständiger npm-Build, GitHub-CI, echtes Dokploy-Deployment und externe Runner/KI-Integration noch nicht ausgeführt. Kein produktiver Freigabenachweis.
+Der Prüfstand des korrigierten ZIPs steht in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md). Der ursprüngliche Testbericht bleibt unter `docs/test-results-0.4.2.txt` verfügbar.

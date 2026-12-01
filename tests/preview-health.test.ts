@@ -1,6 +1,3 @@
-
-    
-  
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -63,4 +60,3 @@ test('Preview readiness detects missing volume and keeps unsigned content inacce
         await rm(data, { recursive: true, force: true });
     }
 });
-

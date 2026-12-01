@@ -1,6 +1,3 @@
-
-    
-  
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -97,4 +94,68 @@ test('R09: explizit unverändertes Modul bleibt bei Reparatur bytegenau erhalten
 test('R10: Recovery erhält Artefakte und kennzeichnet nur verwaiste aktive Aufträge', async () => {
     const root = await mkdtemp(join(tmpdir(), 'factory-recovery-'));
     try {
-
+        const store = new RunStore(root), s: RunState = { id: randomUUID(), projectId: randomUUID(), status: 'testing', base: 'base', request: 'Test', mode: 'create', maxCycles: 1, events: [{ at: new Date().toISOString(), message: 'Start' }] };
+        await store.save(s);
+        await store.file(s, 'app.html', '<p>test</p>');
+        const recovery = new RecoveryService(store);
+        await recovery.reconcile(s.projectId, true);
+        assert.equal((await store.load(s.projectId, s.id)).status, 'testing');
+        await recovery.reconcile(s.projectId, false);
+        assert.equal((await store.load(s.projectId, s.id)).status, 'blocked');
+        assert.equal(await store.read(s, 'app.html'), '<p>test</p>');
+    }
+    finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+test('R11: Repository-Freigabe ist projekt- und branchbezogen; öffentliche Ziele abgelehnt', () => {
+    const security = new RepositorySecurity(), target = { provider: 'github' as const, repo: 'org/project', base: 'main' };
+    const config = JSON.stringify({ p: [target] });
+    assert.equal(security.approval('p', target, config).repo, target.repo);
+    assert.throws(() => security.approval('q', target, config));
+    assert.throws(() => security.approval('p', { ...target, base: 'other' }, config));
+    assert.throws(() => security.assertPrivate('github', { private: false, visibility: 'public' }));
+    assert.throws(() => security.assertPrivate('gitlab', { visibility: 'internal' }));
+    security.assertPrivate('github', { private: true, visibility: 'private' });
+    assert.throws(() => security.assertPath('original/app.html', false));
+    assert.throws(() => security.assertPath('src/.env', true));
+    security.assertPath('original/app.html', true);
+});
+test('R11: auch aus aktuellem Stand entfernte Secrets werden in echter Git-Historie gefunden', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'factory-git-scan-'));
+    try {
+        const project = randomUUID(), workspace = new WorkspaceService(root), git = new GitService(), security = new RepositorySecurity();
+        await workspace.create(project, { name: 'T', mode: 'create', requirements: 'Demo' });
+        const dir = workspace.path(project);
+        await security.scanHistory(dir, await git.head(dir), false);
+        const path = join(dir, 'knowledge', 'KNOWN_ISSUES.md');
+        await writeFile(path, 'api_key="' + ['abcdefghijkl', 'mnop'].join('') + '"');
+        await git.checkpoint(dir, 'Synthetic negative fixture');
+        await writeFile(path, 'clean');
+        await git.checkpoint(dir, 'Remove synthetic fixture');
+        await assert.rejects(security.scanHistory(dir, await git.head(dir), false), /Secrets/);
+    }
+    finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+test('R14: Preview muss HTTPS und unabhängig von der Hauptsite sein', () => {
+    assert.throws(() => assertSeparatePreview('https://factory.example.com', 'https://preview.example.com'), /PREVIEW_ORIGIN und APP_ORIGIN/);
+    for (const origin of ['http://preview.example.net', 'https://preview.example.net/view', 'preview.example.net'])
+        assert.throws(() => assertSeparatePreview('https://factory.example.com', origin), /PREVIEW_ORIGIN benötigt eine HTTPS-Domain/);
+    assertSeparatePreview('https://factory.example.com', 'https://preview.example.net');
+});
+test('R10: fehlender SQL-Queue-Eintrag wird für einen vollständig gespeicherten Intent wiederhergestellt', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'factory-intent-'));
+    try {
+        const store = new RunStore(root), s: RunState = { id: randomUUID(), projectId: randomUUID(), status: 'queued', jobKind: 'concept', base: 'base', request: 'Test', mode: 'create', maxCycles: 1, events: [{ at: new Date().toISOString(), message: 'Start' }] };
+        await store.save(s);
+        const added: string[] = [];
+        await new RecoveryService(store).reconcile(s.projectId, false, { async hasIntent() { return false; }, async enqueue(p, r, k) { added.push(p, r, k); } });
+        assert.deepEqual(added, [s.projectId, s.id, 'concept']);
+        assert.equal((await store.load(s.projectId, s.id)).status, 'queued');
+    }
+    finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
