@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { FunctionalPlanValidator } from '../packages/testing/functional-plan.ts';
+import { TestPlanner } from '../packages/testing/test-planner.ts';
 import { UiContractManager } from '../packages/testing/ui-contract.ts';
 import { RegressionCatalog } from '../packages/testing/regression-catalog.ts';
 import { ExecutionPlanComposer } from '../packages/testing/execution-plan.ts';
@@ -20,6 +21,30 @@ const make=()=>validator.validate(raw,requirements,'standard');
 const bindings=()=>[{caseId:'T1',index:0,selector:'#total'},{caseId:'T2',index:0,selector:'#total'}];
 async function stateFixture(){const root=await mkdtemp(join(tmpdir(),'factory-plan-')); const store=new RunStore(root);const s:RunState={id:randomUUID(),projectId:randomUUID(),status:'planning',request:'Test',base:'abc',mode:'create',maxCycles:1,approvedRequirements:requirements,events:[{at:new Date().toISOString(),message:'Test'}]};await store.save(s);return {root,store,s};}
 test('Fachliche n:m-Referenzen, mehrere Fälle und obligatorische globale Tests ohne HTML',()=>{const p=make();assert.equal(p.cases.length,5);assert.equal(p.cases.filter(c=>c.requirements.includes('R1')).length,2);assert.equal(p.cases.filter(c=>c.requirements.includes('R2')).length,1);assert.equal(p.cases.filter(c=>c.origin==='standard').length,3);assert.ok(!JSON.stringify(p).includes('selector'));});
+test('Testplanung übernimmt freigegebene Texte aus der Anwendung und prüft Sollwerte weiterhin', async () => {
+    const approved = [
+        { id: 'R1', description: 'Sechs KPI für Sparkasse, Regionalverband, Deutschland und das obere Drittel anzeigen.' },
+        { id: 'R2', description: 'Maßnahmen lassen sich als erledigt markieren.' },
+    ];
+    const draft = structuredClone(raw);
+    draft.requirements = [{ id: 'R1', description: 'KPI mit vier Vergleichsgruppen darstellen.' }];
+    draft.cases[0] = {
+        ...draft.cases[0], title: 'KPI-Anzahl prüfen', requirements: ['R1'],
+        steps: [{ action: 'text', target: 'Anzahl der KPI', expected: '6' }],
+    };
+    const ai: JsonProvider = {
+        async generate<T>(task: string) {
+            assert.match(task, /Referenziere die vorhandenen IDs/);
+            return draft as T;
+        },
+    };
+    const planner = new TestPlanner(ai);
+    const result = await planner.create({}, approved, 'standard', true);
+    assert.deepEqual(result.requirements.slice(0, 2), approved);
+    assert.equal(result.cases[0].steps[0].expected, '6');
+    assert.deepEqual(validator.gaps(result), ['R2']);
+    await assert.rejects(planner.create({}, approved), /Anforderungen ohne passenden Sollwert: R2/);
+});
 test('Fachliche Planung lehnt CSS/HTML-Selektoren ab',()=>{const p=structuredClone(raw);p.cases[0].steps[0].target='#total';assert.throws(()=>validator.validate(p,requirements,'standard'),/fachliches Ziel/i);const q=structuredClone(raw);Object.assign(q.cases[0].steps[0],{selector:'#total'});assert.throws(()=>validator.validate(q,requirements,'standard'),/Selektoren/);});
 test('Nur technische Zuordnung wird kompiliert; Sollwerte und Daten bleiben erhalten',()=>{const p=make();const compiled=new UiContractManager().compile(p,bindings());assert.equal(compiled.cases[0].steps[0].expected,'42');assert.equal(compiled.cases[1].steps[0].expected,'0');assert.equal(compiled.cases[0].steps[0].selector,'#total');assert.deepEqual(compiled.cases[0].requirements,['R1','R2']);assert.throws(()=>new UiContractManager().compile(p,bindings().slice(1)),/unvollständig/);});
 test('Geänderte UI-Zuordnung braucht eine Begründung',async()=>{const ai:JsonProvider={async generate<T>(){return {bindings:[{caseId:'T1',index:0,selector:'#new'},{caseId:'T2',index:0,selector:'#total'}]} as T;}};await assert.rejects(new UiContractManager().discover(ai,make(),'<span id="new">42</span>',bindings()));});

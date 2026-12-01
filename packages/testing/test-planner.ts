@@ -1,7 +1,7 @@
 import type { JsonProvider, TestPlan } from '../factory/contracts.ts';
 import { readFile } from 'node:fs/promises';
 import { record } from '../factory/validate.ts';
-import { FunctionalPlanValidator, type FunctionalPlan, type TestDepth } from './functional-plan.ts';
+import { FunctionalPlanValidator, standardRequirements, type FunctionalPlan, type TestDepth } from './functional-plan.ts';
 
 const format = `JSON {requirements:[{id,description}],datasets:[{id,seed,count,fields:[{name,type,min?,max?,values?,unique?,reference?:{dataset,field}}],rows?,profile?,expectedErrors?}],cases:[{id,requirements:[IDs],title,category,viewport,steps:[{action,target?,value?,dataset?,expected?,args?}]}],exclusions:[{category,reason}]}. Schritte click,fill,select,upload,text,value,visible,reload,download,overflow,call,healthy. target ist eine verständliche stabile fachliche Referenz, niemals HTML-ID, CSS-Selektor oder Playwright-Code. Kein target für reload,overflow,healthy. text/value/download: exakter Sollwert als String; call: fachlicher Funktionsname als target, args JSON-Array, expected JSON-String. upload dataset und optional Dateiname .json/.csv/.xlsx. Fachliche Sollwerte unabhängig berechnen. Dataset-Feldtypen string/integer/number/boolean/date; explizite rows für konkrete Fälle; invalid mit expectedErrors und passendem Test. Mehrere Fälle je Anforderung, mehrere Anforderungen je Fall. Zusätzliche Qualitätsanforderungen mit Q_ ID. G_START/G_LAYOUT werden automatisch ergänzt. Allgemeine Navigation, Formulare, Fehlerbehandlung, Datenerhalt, Browser, Offline, Barrierefreiheit, Performance, Sicherheit auf Anwendbarkeit prüfen; nicht prüfbare oder unpassende Kriterien begründen. Keine erfundenen Funktionen.`;
 export class TestPlanner {
@@ -9,7 +9,23 @@ export class TestPlanner {
     constructor(ai: JsonProvider) { this.ai = ai; }
     async create(ctx: unknown, approved: TestPlan['requirements'] = [], depth: TestDepth = 'standard', draft = false): Promise<FunctionalPlan> {
         const profiles=JSON.parse(await readFile(new URL('../../rules/testing/profiles.json',import.meta.url),'utf8'));
-        const plan = new FunctionalPlanValidator().validate(await this.ai.generate('Unabhängiger Test Agent: Plane fachliche Tests vor dem Bau. '+format+' Verwende die bereitgestellten Qualitätsprofile; gib für nicht abgedeckte Bereiche eine Begründung in exclusions an. Testtiefe beeinflusst Umfang, nie Pflichtprüfungen.', {context:ctx,approvedRequirements:approved,depth,profiles}),approved,depth,!draft);
+        const requirementInstructions = approved.length
+            ? ' Verwende approvedRequirements als verbindliche Grundlage. Referenziere die vorhandenen IDs in cases[].requirements. Schreibe diese Anforderungen nicht erneut in requirements. Führe dort nur zusätzliche Qualitätsanforderungen auf.'
+            : ' Wenn approvedRequirements leer ist, leite fachliche Anforderungen aus dem bereitgestellten Kontext ab und führe sie in requirements auf.';
+        const generated = record(await this.ai.generate(
+            'Unabhängiger Test Agent: Plane fachliche Tests vor dem Bau. ' + format + requirementInstructions
+            + ' Verwende die bereitgestellten Qualitätsprofile; gib für nicht abgedeckte Bereiche eine Begründung in exclusions an. Testtiefe beeinflusst Umfang, nie Pflichtprüfungen.',
+            { context: ctx, approvedRequirements: approved, depth, profiles },
+        ));
+        // The model may echo an approved ID. Use the approved value before validating the generated plan.
+        const fixed = new Map([...approved, ...standardRequirements].map(requirement => [requirement.id, requirement]));
+        const requirements = Array.isArray(generated.requirements)
+            ? generated.requirements.map(entry => {
+                const requirement = record(entry);
+                return typeof requirement.id === 'string' ? fixed.get(requirement.id) ?? requirement : requirement;
+            })
+            : generated.requirements;
+        const plan = new FunctionalPlanValidator().validate({ ...generated, requirements }, approved, depth, !draft);
         if(!draft) await this.review(ctx,plan);
         return plan;
     }

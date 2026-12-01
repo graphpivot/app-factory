@@ -14,6 +14,8 @@ Status: implementierter Staging-Kandidat. Dieses Dokument konkretisiert und erse
 
 ## Fachliche Testdefinition (JSON)
 
+Bei der initialen Testplanung stammen freigegebene Anforderungstexte direkt aus dem Auftrag. Der Agent referenziert ihre IDs in den Testfällen. Wiederholt er einen freigegebenen Text in seiner JSON-Antwort, verwendet die Anwendung den gespeicherten Wortlaut. Die Zuordnung der Testfälle und die Abdeckung mit fachlichen Sollwerten werden weiterhin geprüft.
+
 Ein Testfall kann mehrere Anforderungen prüfen. Beispiel (ein Datensatzprofil mit ID `orders-zero` muss vorhanden sein):
 
 ```json
